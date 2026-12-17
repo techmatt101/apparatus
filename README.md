@@ -182,6 +182,9 @@ its own. Cake Adventure (`shauni/src/cake`) is the full example; the paths below
     the same place as its plane. The files are decoded once where pictures are painted, as they are (no colour conversion,
     not premultiplied): the paint worker decodes the page's list (`new WorkerPainter(worker, resolution, fonts, now,
     images)`) before it paints anything; a page painting its own calls `loadImages(urls)` first.
+  - *Entities lying flat.* `renderer.turnedEntities` (`client/render/Renderer.ts`) is a drawing of every sprite lying
+    flat and turned by its facing (`lieTurned`: centred on its point, `liftY` ahead of it, turned by spin and tilt), in
+    place of `flatEntities` and `standingEntities` for a top-down game; `renderer.turnedLook` draws them with a module's look.
   - *Data pictures* (`client/render/draw/DataPicture.ts`) may be one byte a pixel (`{ format: DataFormat.R8 }`, an `r8unorm`
     texture: a mask) and may keep their pixels elsewhere (`{ pixels: () => view, version: () => n }`): read afresh each time
     the version moves on, so a view over a wasm module's memory works however the memory grows, and so does the array the

@@ -6,7 +6,7 @@ import { PAINTED_HERE, type PictureGate } from './PictureGate';
 import { Blend } from './draw/Blend';
 import type { DrawExecutor } from './draw/DrawExecutor';
 import { RendererLook } from './RendererLook';
-import { DrawList, type StoodEdit } from './draw/DrawList';
+import { DrawList, type SpriteEdit, type StoodEdit } from './draw/DrawList';
 import { Space } from './draw/Space';
 import { isInViewAround } from '../../contract/math/inView';
 
@@ -71,6 +71,15 @@ export class Renderer<F extends PaintedFrame = PaintedFrame> {
     readonly standingEntities : WorldDrawing<F> = {
         draw: (list, _textures, frame) => this.#drawEntities(list, frame.sprites, frame.camera, frame.sprites.firstStanding, frame.sprites.count),
     };
+    /**
+     * Every sprite lying flat and turned by its facing (`lieTurned`), in place of the flat and standing drawings: a top-down
+     * game's entities. Drawn with the look `turnedLook` (`SpriteEdit.look`: 0, the executor's own, unless a module's is set).
+     */
+    readonly turnedEntities : WorldDrawing<F> = {
+        draw: (list, _textures, frame) => this.#drawTurned(list, frame.sprites, frame.camera),
+    };
+    /** The look the turned entities are drawn with (`GpuExecutor.addLook`): a module's lit sprites, or 0 for the executor's own. */
+    turnedLook = 0;
 
 
     /** Says which pictures can be drawn now and where they stand (see PictureGate). */
@@ -198,6 +207,16 @@ export class Renderer<F extends PaintedFrame = PaintedFrame> {
         return reach > size ? reach : size;
     }
 
+    #drawTurned(list : DrawList, sprites : SpriteSource, camera : ViewPose) {
+        for (let i = 0; i < sprites.count; i++) {
+            const sprite = sprites.at(i);
+            const texture = this.#textures.texture(sprite.sprite);
+            if (texture === null || sprite.opacity <= 0) continue;
+            if (!isInView(camera, sprite, this.#reachOf(texture, sprite))) continue;
+            lieTurned(list, sprite, texture, this.turnedLook);
+        }
+    }
+
     #drawEntity(list : DrawList, sprite : SpriteDraw, texture : Texture) {
         if (texture.listed !== null) standListed(list, sprite, texture, texture.listed);
         else standSprite(list, sprite, texture);
@@ -217,6 +236,32 @@ export function standSprite(list : DrawList, sprite : SpriteDraw, texture : Text
     drawUpright(list, sprite, texture, angle).alpha(sprite.opacity).grey(sprite.grey);
     // A flash is a glow of its own, never greyed.
     if (sprite.flash > 0) drawUpright(list, sprite, texture, angle).alpha(sprite.flash).blend(Blend.ADD);
+}
+
+/**
+ * A sprite lying flat and turned by its facing (`spin` and `tilt`), as a top-down game draws its entities: its box's
+ * middle `liftY` ahead of its point (turning with it) and moved by its hop and raise, turned about its point, scaled and
+ * mirrored about its box's middle; its ghosts trailing round, then itself, then its flash, as `standSprite` draws them.
+ * Drawn with `look` (0, the executor's own).
+ */
+export function lieTurned(list : DrawList, sprite : SpriteDraw, texture : Texture, look = 0) {
+    const angle = sprite.spin + sprite.tilt;
+    for (let ghost = sprite.blurGhosts; ghost >= 1; ghost--) {
+        const fade = 1 - ghost / (sprite.blurGhosts + 1);
+        drawTurned(list, sprite, texture, angle - ghost * sprite.blurStep, look).alpha(sprite.opacity * BLUR_GHOST_ALPHA * fade).grey(sprite.grey);
+    }
+    drawTurned(list, sprite, texture, angle, look).alpha(sprite.opacity).grey(sprite.grey);
+    if (sprite.flash > 0) drawTurned(list, sprite, texture, angle, look).alpha(sprite.flash).blend(Blend.ADD);
+}
+
+function drawTurned(list : DrawList, sprite : SpriteDraw, texture : Texture, angle : number, look : number) : SpriteEdit {
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    // Its box's middle: `liftY` ahead of its point (up the picture, turned with it), then its hop and raise.
+    const middleX = sprite.x + sin * texture.liftY;
+    const middleY = sprite.y - cos * texture.liftY + sprite.offsetY + sprite.raise;
+    const edit = list.sprite(texture, middleX - texture.width / 2, middleY - texture.height / 2, texture.width, texture.height)
+        .turn(angle).scale(sprite.scaleX * (sprite.flipX ? -1 : 1), sprite.scaleY);
+    return look === 0 ? edit : edit.look(look);
 }
 
 /** On its feet, turned about the middle of its unscaled box, then scaled and mirrored about its feet. */
