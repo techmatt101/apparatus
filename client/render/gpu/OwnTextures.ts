@@ -98,7 +98,7 @@ export class OwnTextures {
      * Copies a big picture from a sheet into a texture of its own, kept by its key: `x`, `y` its top left on the sheet,
      * `width` by `height` its size in pixels (the sheet's gutter isn't wanted: a texture of its own is clamped at its edge).
      */
-    takeFromSheet(key : string, sheet : HeldSource, x : number, y : number, width : number, height : number) {
+    takeFromSheet(key : string, sheet : HeldSource, x : number, y : number, width : number, height : number, plane : HeldSource | null = null) {
         let own = this.#byKey.get(key);
         if (own !== undefined && (own.width !== width || own.height !== height)) {
             this.#letGo(own);
@@ -110,7 +110,11 @@ export class OwnTextures {
         }
         if (width <= 0 || height <= 0) return;
         this.#device.queue.copyExternalImageToTexture({ source: readable(sheet), origin: { x, y } }, { texture: own.texture, premultipliedAlpha: true }, { width, height });
-        this.#uploaded += own.bytes;
+        this.#uploaded += width * height * BYTES_PER_PIXEL;
+        if (plane === null) return;
+        this.#planeMade(own);
+        this.#device.queue.copyExternalImageToTexture({ source: readable(plane), origin: { x, y } }, { texture: own.plane!, premultipliedAlpha: false }, { width, height });
+        this.#uploaded += width * height * BYTES_PER_PIXEL;
     }
 
     /** Where the big picture taken from a sheet under `key` is; false if it isn't here. */
@@ -148,17 +152,9 @@ export class OwnTextures {
 
     /** A companion plane into a texture of its own beside the picture's, as it is: straight, with no colour conversion. */
     #copyPlane(plane : PlaneSource, own : OwnTexture) {
-        if (own.plane === null) {
-            own.plane = this.#device.createTexture({
-                size: { width: Math.max(own.width, 1), height: Math.max(own.height, 1) },
-                format: 'rgba8unorm',
-                usage: TextureUse.TEXTURE_BINDING | TextureUse.COPY_DST | TextureUse.RENDER_ATTACHMENT,
-            });
-            own.planeView = own.plane.createView({ dimension: '2d-array' });
-            own.bindGroup = null;
-        }
+        this.#planeMade(own);
         if (plane.width <= 0 || plane.height <= 0) return;
-        this.#device.queue.copyExternalImageToTexture({ source: plane }, { texture: own.plane, premultipliedAlpha: false }, { width: plane.width, height: plane.height });
+        this.#device.queue.copyExternalImageToTexture({ source: plane }, { texture: own.plane!, premultipliedAlpha: false }, { width: plane.width, height: plane.height });
         this.#uploaded += plane.width * plane.height * BYTES_PER_PIXEL;
     }
 
@@ -184,6 +180,18 @@ export class OwnTextures {
         this.#device.queue.copyExternalImageToTexture({ source: readable(source), origin: { x: 0, y } },
             { texture: own.texture, origin: { x: 0, y }, premultipliedAlpha: true }, { width: source.width, height: rows });
         this.#uploaded += source.width * rows * 4;
+    }
+
+    /** A texture's plane texture, made now if it has none. */
+    #planeMade(own : OwnTexture) {
+        if (own.plane !== null) return;
+        own.plane = this.#device.createTexture({
+            size: { width: Math.max(own.width, 1), height: Math.max(own.height, 1) },
+            format: 'rgba8unorm',
+            usage: TextureUse.TEXTURE_BINDING | TextureUse.COPY_DST | TextureUse.RENDER_ATTACHMENT,
+        });
+        own.planeView = own.plane.createView({ dimension: '2d-array' });
+        own.bindGroup = null;
     }
 
     #made(width : number, height : number) : OwnTexture {

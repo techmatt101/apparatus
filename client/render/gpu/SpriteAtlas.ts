@@ -217,7 +217,7 @@ export class SpriteAtlas {
      * size in pixels, with the sheet's gutter round it, copied with it in one go. A key still held is copied again in place
      * if it's the same size, and placed afresh if not.
      */
-    takeFromSheet(key : string, sheet : HeldSource, x : number, y : number, width : number, height : number) {
+    takeFromSheet(key : string, sheet : HeldSource, x : number, y : number, width : number, height : number, plane : HeldSource | null = null) {
         let entry = this.#byKey.get(key);
         if (entry !== undefined && entry.emptied !== this.#emptied[entry.page]) entry = undefined;
         if (entry !== undefined && (entry.width !== width || entry.height !== height)) {
@@ -233,9 +233,16 @@ export class SpriteAtlas {
         }
         // Just placed: its page counts as drawn from, so the next picture of the sheet doesn't empty it again.
         this.#lastDrawn[entry.page] = this.#frame;
+        entry.hasPlane = plane !== null;
         if (width === 0 || height === 0) return;
         this.#device.queue.copyExternalImageToTexture({ source: readable(sheet), origin: { x: x - GUTTER, y: y - GUTTER } },
             { texture: this.#texture!, origin: { x: entry.x, y: entry.y, z: entry.page }, premultipliedAlpha: true },
+            { width: width + GUTTER * 2, height: height + GUTTER * 2 });
+        this.#uploaded += slotBytes(width, height);
+        if (plane === null) return;
+        // The plane sheet's picture at the same place on it, gutter and all, as it is.
+        this.#device.queue.copyExternalImageToTexture({ source: readable(plane), origin: { x: x - GUTTER, y: y - GUTTER } },
+            { texture: this.#planesMade(), origin: { x: entry.x, y: entry.y, z: entry.page }, premultipliedAlpha: false },
             { width: width + GUTTER * 2, height: height + GUTTER * 2 });
         this.#uploaded += slotBytes(width, height);
     }

@@ -14,6 +14,7 @@ import { chunkResolution, setArtResolution, spriteResolution } from '../render/r
 import { repaintSprites } from '../render/spriteCache';
 import { keepCountOfPainted } from '../render/Texture';
 import { loadFonts } from './workerFonts';
+import { loadImages } from './imageArt';
 import { FromPainter, type FromPainterMessage, ToPainter, type ToPainterMessage } from './paintMessages';
 import { PaintService } from './PaintService';
 import type { PictureRequest } from './PictureRequest';
@@ -94,7 +95,7 @@ export function runPaintWorker(options : PaintWorkerOptions) : void {
 
     /** The pictures a message moves across rather than copies. */
     function movedOf(message : FromPainterMessage) : Transferable[] {
-        if (message.kind === FromPainter.PAINTED) return [message.sheet as ImageBitmap];
+        if (message.kind === FromPainter.PAINTED) return message.planes === null ? [message.sheet as ImageBitmap] : [message.sheet as ImageBitmap, message.planes as ImageBitmap];
         if (message.kind === FromPainter.PICTURE) return [message.picture as ImageBitmap];
         return [];
     }
@@ -107,14 +108,17 @@ export function runPaintWorker(options : PaintWorkerOptions) : void {
     }
 
     /**
-     * Every message waits for the page's fonts (asked for as the worker starts, see `workerFonts.ts`), so nothing is painted
-     * in the fallback while they're on their way; then they're heard in the order they came. What's painted is stored only
+     * Every message waits for the page's fonts (asked for as the worker starts, see `workerFonts.ts`) and its image files
+     * (`imageArt.ts`), so nothing is painted in the fallback while they're on their way; then they're heard in the order they came. What's painted is stored only
      * if the fonts all came in time: a picture of words in the fallback mustn't be kept.
      */
     let fontsLoaded : Promise<void> = Promise.resolve();
+    let imagesLoaded : Promise<void> = Promise.resolve();
     scope.onmessage = (event) => {
         const message = event.data;
         if (message.kind === ToPainter.START) {
+            // A file that can't be had fails each request that paints from it, not the worker.
+            imagesLoaded = loadImages(message.images ?? []).catch((error : unknown) => console.warn(`An image file couldn't be loaded: ${String(error)}`));
             if (message.fonts === null) {
                 useStore();
             } else {
@@ -129,6 +133,6 @@ export function runPaintWorker(options : PaintWorkerOptions) : void {
                 });
             }
         }
-        void fontsLoaded.then(() => service.hear(message));
+        void Promise.all([fontsLoaded, imagesLoaded]).then(() => service.hear(message));
     };
 }

@@ -114,6 +114,13 @@ export function context2d(canvas : HTMLCanvasElement) : CanvasRenderingContext2D
     return ctx;
 }
 
+/** A part of an image (`x`, `y`, `width` by `height` of its pixels) on a canvas of its own, pixel for pixel: an image file's frame. */
+export function canvasOfPart(image : CanvasImageSource, x : number, y : number, width : number, height : number) : HTMLCanvasElement {
+    const canvas = createCanvas(width, height);
+    context2d(canvas).drawImage(image, x, y, width, height, 0, 0, width, height);
+    return canvas;
+}
+
 /**
  * Has the browser paint what's been asked of a picture so far, now. A browser only notes down what's drawn on a canvas
  * and paints it when the picture is first wanted (read, copied, or shown): a floor picture painted a piece at a time

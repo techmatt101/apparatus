@@ -136,7 +136,7 @@ export class PaintService {
                 this.#add(new SheetJob(id, priority, request, setup, store));
                 return;
             }
-            setup.post({ kind: FromPainter.PAINTED, id, sheet: found.sheet, width: found.width, height: found.height, pictures: found.pictures, ms: setup.now() - began, isStored: true });
+            setup.post({ kind: FromPainter.PAINTED, id, sheet: found.sheet, planes: null, width: found.width, height: found.height, pictures: found.pictures, ms: setup.now() - began, isStored: true });
         });
     }
 
@@ -206,11 +206,13 @@ class SheetJob implements PaintJob {
     step() : boolean {
         const began = this.setup.now();
         const sheet = paintSheet(this.request);
-        // The PNG is of the pixels as they are now: the canvas is let go of as it's sent.
-        const png = this.store === null ? null : this.setup.toPng(sheet.canvas);
+        // The PNG is of the pixels as they are now: the canvas is let go of as it's sent. A sheet with planes isn't stored
+        // (the store keeps one picture a request): it's painted each time.
+        const png = this.store === null || sheet.planes !== null ? null : this.setup.toPng(sheet.canvas);
         const image = this.setup.toImage(sheet.canvas);
+        const planes = sheet.planes === null ? null : this.setup.toImage(sheet.planes);
         this.setup.post({
-            kind: FromPainter.PAINTED, id: this.id, sheet: image, width: sheet.width, height: sheet.height, pictures: sheet.pictures,
+            kind: FromPainter.PAINTED, id: this.id, sheet: image, planes, width: sheet.width, height: sheet.height, pictures: sheet.pictures,
             ms: this.setup.now() - began, isStored: false,
         });
         if (png !== null) void this.store!.write(requestText(this.request), png, recordsOf(sheet));
@@ -233,6 +235,13 @@ class FillJob implements PaintJob {
             sheet = paintSheet(this.request);
         } catch (error) {
             console.warn(`A picture to store couldn't be painted, so it's painted when it's asked for: ${requestText(this.request)}: ${errorText(error)}`);
+            this.done();
+            return true;
+        }
+        if (sheet.planes !== null) {
+            // Not stored (see SheetJob): painted when it's asked for.
+            sheet.canvas.width = sheet.canvas.height = 0;
+            sheet.planes.width = sheet.planes.height = 0;
             this.done();
             return true;
         }

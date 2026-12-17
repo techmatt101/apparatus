@@ -43,13 +43,13 @@ class HeldPainter implements Painter {
     /** Answers the ask at `at` with a sheet of these keys. */
     answer(at : number, keys : readonly string[]) {
         const ask = this.asks[at];
-        const pictures : SheetPicture[] = keys.map((key) => ({ key, width: 10, height: 10, liftY: 0, x: 1, y: 1, pixelWidth: 10, pixelHeight: 10, base: { centreX: 0, lift: 1, halfWidth: 4 }, measures: [], isTransient: false }));
-        ask.answered({ id: ask.id, sheet: SHEET, width: 12, height: 12, pictures, ms: 3, isStored: false, error: null });
+        const pictures : SheetPicture[] = keys.map((key) => ({ key, width: 10, height: 10, liftY: 0, x: 1, y: 1, pixelWidth: 10, pixelHeight: 10, base: { centreX: 0, lift: 1, halfWidth: 4 }, measures: [], isTransient: false, hasPlane: false }));
+        ask.answered({ id: ask.id, sheet: SHEET, planes: null, width: 12, height: 12, pictures, ms: 3, isStored: false, error: null });
     }
 
     fail(at : number) {
         const ask = this.asks[at];
-        ask.answered({ id: ask.id, sheet: null, width: 0, height: 0, pictures: [], ms: 0, isStored: false, error: 'broke' });
+        ask.answered({ id: ask.id, sheet: null, planes: null, width: 0, height: 0, pictures: [], ms: 0, isStored: false, error: 'broke' });
     }
 }
 

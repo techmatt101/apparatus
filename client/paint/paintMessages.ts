@@ -45,6 +45,8 @@ export interface StartMessage {
     resolution : number;
     /** The address of the page's font stylesheet (Google Fonts' `css2`), or null for none: see `workerFonts.ts`. */
     fonts : string | null;
+    /** The image files the image art paints from (`imageArt.ts`), decoded before anything is painted: none if left out. */
+    images? : readonly string[];
 }
 
 /** Asks for one picture of a request (by its key) as a PNG, painted at `resolution` canvas pixels to a world unit. */
@@ -105,6 +107,8 @@ export interface PaintedMessage {
     id : number;
     /** The sheet, `width` by `height` pixels, and where each picture lies on it. */
     sheet : SheetImage;
+    /** Their companion planes at the same places, or null if none has one. */
+    planes : SheetImage | null;
     width : number;
     height : number;
     pictures : SheetPicture[];

@@ -171,8 +171,17 @@ its own. Cake Adventure (`shauni/src/cake`) is the full example; the paths below
     texture, and with a held picture (`executor.hold(picture, free, plane)`: a floor's normals). A plane is copied as it
     is, not premultiplied and with no colour conversion; a look samples it as it likes (to the pixel, for normals).
     Group 1 binds it beside the picture (binding 1); a picture with none binds a flat normal, and its instance says so
-    (`InstanceAt.C2` + 3 is 1 only for a picture with a plane). Planes come with textures made on the page; the paint
-    worker's sheets carry none (a 2D canvas keeps premultiplied pixels, which would change a plane where it's see-through).
+    (`InstanceAt.C2` + 3 is 1 only for a picture with a plane). From the paint worker, a request whose pictures have planes
+    comes with a plane sheet beside its sheet, each plane at its picture's place (`PaintedSheet.planes`,
+    `SheetPicture.hasPlane`); such a sheet is never stored. A plane on a sheet is drawn on a 2D canvas, which keeps
+    premultiplied pixels: only its wholly see-through (all zero) and wholly opaque pixels come through exactly, which is
+    what a normal map has.
+  - *Image files.* `imagePictures(url, frames, planeUrl?)` (`client/paint/artRegistry.ts`, `imageArt.ts`) are an image
+    file's frames as pictures, `{ art: 'image', args: [url, frames, planeUrl?] }`: a frame table of `[x, y, width, height]`
+    (`frameGrid` cuts a sheet of animation frames), each as big in the world as in the file, with the plane file's pixels at
+    the same place as its plane. The files are decoded once where pictures are painted, as they are (no colour conversion,
+    not premultiplied): the paint worker decodes the page's list (`new WorkerPainter(worker, resolution, fonts, now,
+    images)`) before it paints anything; a page painting its own calls `loadImages(urls)` first.
   - *Data pictures* (`client/render/draw/DataPicture.ts`) may be one byte a pixel (`{ format: DataFormat.R8 }`, an `r8unorm`
     texture: a mask) and may keep their pixels elsewhere (`{ pixels: () => view, version: () => n }`): read afresh each time
     the version moves on, so a view over a wasm module's memory works however the memory grows, and so does the array the

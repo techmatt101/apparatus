@@ -33,7 +33,7 @@ export class LocalPainter implements Painter {
             answered(failedAnswer(id, error instanceof Error ? error.message : String(error)));
             return id;
         }
-        answered({ id, sheet: sheet.canvas, width: sheet.width, height: sheet.height, pictures: sheet.pictures, ms: performance.now() - began, isStored: false, error: null });
+        answered({ id, sheet: sheet.canvas, planes: sheet.planes, width: sheet.width, height: sheet.height, pictures: sheet.pictures, ms: performance.now() - began, isStored: false, error: null });
         return id;
     }
 

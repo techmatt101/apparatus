@@ -6,7 +6,7 @@ import type { SheetPicture } from '../render/SheetPicture';
 /** A picture's records, as a sheet carries them. */
 const PICTURE : SheetPicture = {
     key: 'dot', width: 4, height: 4, liftY: 1, x: 1, y: 1, pixelWidth: 8, pixelHeight: 8,
-    base: { centreX: 0, lift: 1, halfWidth: 3 }, measures: [2, 3], isTransient: false,
+    base: { centreX: 0, lift: 1, halfWidth: 3 }, measures: [2, 3], isTransient: false, hasPlane: false,
 };
 const RECORDS = { width: 10, height: 10, pictures: [PICTURE] };
 

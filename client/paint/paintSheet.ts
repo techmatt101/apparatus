@@ -21,9 +21,14 @@ export const SHEET_GUTTER = 1;
 /** No sheet is bigger than this on a side: past it a browser may refuse the canvas. */
 export const MAX_SHEET_SIZE = 16384;
 
-/** A request's pictures on one canvas, `width` by `height` pixels. */
+/**
+ * A request's pictures on one canvas, `width` by `height` pixels; and, if any of them has a companion plane (`Texture.plane`),
+ * their planes on another the same size, each at its picture's place (`planes`, else null). A plane is drawn on a 2D canvas
+ * like any picture, so only its pixels that are wholly see-through or wholly opaque come through exactly (a normal map's are).
+ */
 export interface PaintedSheet {
     readonly canvas : HTMLCanvasElement;
+    readonly planes : HTMLCanvasElement | null;
     readonly width : number;
     readonly height : number;
     readonly pictures : SheetPicture[];
@@ -63,18 +68,28 @@ export function paintSheet(request : PictureRequest) : PaintedSheet {
     const { width, height } = place(placings);
     const canvas = createCanvas(width, height);
     const ctx = context2d(canvas);
+    let planes : HTMLCanvasElement | null = null;
+    let planesCtx : CanvasRenderingContext2D | null = null;
     const pictures : SheetPicture[] = [];
     for (const placing of placings) {
         const texture = placing.texture;
         if (!placing.isEmpty) copyWithGutter(ctx, texture.img, placing.pixelWidth, placing.pixelHeight, placing.x, placing.y);
+        const plane = placing.isEmpty ? null : texture.plane;
+        if (plane !== null) {
+            if (planesCtx === null) {
+                planes = createCanvas(width, height);
+                planesCtx = context2d(planes);
+            }
+            copyWithGutter(planesCtx, plane, placing.pixelWidth, placing.pixelHeight, placing.x, placing.y);
+        }
         pictures.push({
             key: placing.key, width: texture.width, height: texture.height, liftY: texture.liftY,
             x: placing.x, y: placing.y, pixelWidth: Math.max(0, placing.pixelWidth), pixelHeight: Math.max(0, placing.pixelHeight),
             base: placing.isEmpty ? null : spriteBase(texture),
-            measures: [...texture.measures], isTransient: texture instanceof TransientTexture,
+            measures: [...texture.measures], isTransient: texture instanceof TransientTexture, hasPlane: plane !== null,
         });
     }
-    return { canvas, width, height, pictures };
+    return { canvas, planes, width, height, pictures };
 }
 
 /**

@@ -31,7 +31,7 @@ export interface DrawExecutor {
      * described texture of that key is drawn, until it's lost (`onPicturesLost`). `done` is called once the sheet's
      * pixels have been read, and the sheet may then be let go.
      */
-    takeSheet(sheet : HeldSource, pictures : readonly SheetPicture[], done : () => void) : void;
+    takeSheet(sheet : HeldSource, pictures : readonly SheetPicture[], done : () => void, planes? : HeldSource | null) : void;
     /** Told the keys of pictures taken from sheets that it no longer has (a page of its atlas emptied, a lost device): they're asked for again when next drawn. */
     onPicturesLost : ((keys : readonly string[]) => void) | null;
 }

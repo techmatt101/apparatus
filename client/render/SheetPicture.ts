@@ -18,4 +18,6 @@ export interface SheetPicture {
     readonly measures : readonly number[];
     /** Whether it comes and goes (a `TransientTexture`: words), kept by the GPU apart from the sprites. */
     readonly isTransient : boolean;
+    /** Whether it has a companion plane (`Texture.plane`), at the same place on the request's plane sheet. */
+    readonly hasPlane : boolean;
 }

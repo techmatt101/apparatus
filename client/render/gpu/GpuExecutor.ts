@@ -329,13 +329,17 @@ class Resources implements PictureFinder {
         return true;
     }
 
-    /** Copies each picture of a sheet in, kept by its key: into the atlas, or a texture of its own if it's big. */
-    takeSheet(sheet : HeldSource, pictures : readonly SheetPicture[]) {
+    /**
+     * Copies each picture of a sheet in, kept by its key: into the atlas, or a texture of its own if it's big. A picture with a
+     * companion plane (`SheetPicture.hasPlane`) takes it from the plane sheet at the same place.
+     */
+    takeSheet(sheet : HeldSource, pictures : readonly SheetPicture[], planes : HeldSource | null) {
         for (let i = 0; i < pictures.length; i++) {
             const picture = pictures[i];
+            const plane = picture.hasPlane ? planes : null;
             if (picture.isTransient) this.transient.takeFromSheet(picture.key, sheet, picture.x, picture.y, picture.pixelWidth, picture.pixelHeight);
-            else if (SpriteAtlas.fits(picture.pixelWidth, picture.pixelHeight)) this.atlas.takeFromSheet(picture.key, sheet, picture.x, picture.y, picture.pixelWidth, picture.pixelHeight);
-            else this.own.takeFromSheet(picture.key, sheet, picture.x, picture.y, picture.pixelWidth, picture.pixelHeight);
+            else if (SpriteAtlas.fits(picture.pixelWidth, picture.pixelHeight)) this.atlas.takeFromSheet(picture.key, sheet, picture.x, picture.y, picture.pixelWidth, picture.pixelHeight, plane);
+            else this.own.takeFromSheet(picture.key, sheet, picture.x, picture.y, picture.pixelWidth, picture.pixelHeight, plane);
         }
     }
 
@@ -554,9 +558,9 @@ export class GpuExecutor implements DrawExecutor {
         this.#resources.gate = gate;
     }
 
-    takeSheet(sheet : HeldSource, pictures : readonly SheetPicture[], done : () => void) {
+    takeSheet(sheet : HeldSource, pictures : readonly SheetPicture[], done : () => void, planes : HeldSource | null = null) {
         const resources = this.#resources;
-        resources.takeSheet(sheet, pictures);
+        resources.takeSheet(sheet, pictures, planes);
         resources.inFlight.add(done);
     }
 

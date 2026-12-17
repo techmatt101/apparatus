@@ -104,7 +104,7 @@ export class PictureCounts {
 
 /** What takes a painted sheet's pictures (the GPU's executor). */
 export interface SheetTaker {
-    takeSheet(sheet : HeldSource, pictures : readonly SheetPicture[], done : () => void) : void;
+    takeSheet(sheet : HeldSource, pictures : readonly SheetPicture[], done : () => void, planes : HeldSource | null) : void;
 }
 
 /** A request in flight: who was asked, its id there, and the keys of the pictures it was asked for. */
@@ -242,9 +242,10 @@ export class PictureSupply implements PictureGate {
     }
 
     #answered(text : string, generation : number, askedAt : number, answer : PaintAnswer) {
-        const sheet = answer.sheet;
+        const sheet = answer.sheet, planes = answer.planes as HeldSource | null;
         if (generation !== this.#generation) {
             if (sheet !== null) letPictureGo(sheet as HeldSource);
+            if (planes !== null) letPictureGo(planes);
             return;
         }
         const flight = this.#inFlight.get(text);
@@ -257,7 +258,10 @@ export class PictureSupply implements PictureGate {
             return;
         }
         const pictures = answer.pictures;
-        this.#taker.takeSheet(sheet as HeldSource, pictures, () => letPictureGo(sheet as HeldSource));
+        this.#taker.takeSheet(sheet as HeldSource, pictures, () => {
+            letPictureGo(sheet as HeldSource);
+            if (planes !== null) letPictureGo(planes);
+        }, planes);
         for (let i = 0; i < pictures.length; i++) {
             const picture = pictures[i];
             this.#came.set(picture.key, picture);

@@ -1,5 +1,5 @@
 import type { PictureRequest } from './PictureRequest';
-import { FromPainter, type FromPainterMessage, type PieceworkAsk, type SheetImage, ToPainter, type ToPainterMessage } from './paintMessages';
+import { FromPainter, type FromPainterMessage, type PaintedMessage, type PieceworkAsk, type SheetImage, ToPainter, type ToPainterMessage } from './paintMessages';
 import { failedAnswer, failedPieces, type ImageAnswered, type PaintAnswered, type Painter, type PiecesAnswered } from './Painter';
 
 /** What the painter needs of a worker: a `Worker`, or a stand-in for one in a test. */
@@ -46,15 +46,18 @@ export class WorkerPainter implements Painter {
     /** Told each time the worker says how far it has got filling its store (and once, with `fill` null, if it stops). */
     onFill : ((fill : Fill | null) => void) | null = null;
 
-    /** Starts `worker` at a sprite resolution, telling it the page's font stylesheet (`fonts`, or null for none). */
-    constructor(worker : PaintWorkerLike, resolution : number, fonts : string | null = null, now : () => number = () => performance.now()) {
+    /**
+     * Starts `worker` at a sprite resolution, telling it the page's font stylesheet (`fonts`, or null for none) and the image
+     * files its image art paints from (`images`: see `imageArt.ts`).
+     */
+    constructor(worker : PaintWorkerLike, resolution : number, fonts : string | null = null, now : () => number = () => performance.now(), images : readonly string[] = []) {
         this.#worker = worker;
         this.#now = now;
         this.#madeAt = now();
         worker.onmessage = (event) => this.#heard(event.data);
         worker.onerror = (event) => this.#fail(event.message || 'the paint worker failed to load or threw');
         worker.onmessageerror = () => this.#fail('a message from the paint worker could not be read');
-        worker.postMessage({ kind: ToPainter.START, resolution, fonts });
+        worker.postMessage({ kind: ToPainter.START, resolution, fonts, images });
     }
 
     /** Why the worker is gone, or null while it works. */
@@ -123,7 +126,7 @@ export class WorkerPainter implements Painter {
 
     #heard(message : FromPainterMessage) {
         if (this.#isStopped || this.#error !== null) {
-            if (message.kind === FromPainter.PAINTED) closeSheet(message.sheet);
+            if (message.kind === FromPainter.PAINTED) closeSheets(message);
             if (message.kind === FromPainter.PICTURE) closeSheet(message.picture);
             return;
         }
@@ -136,11 +139,11 @@ export class WorkerPainter implements Painter {
             case FromPainter.PAINTED: {
                 const answered = this.#waiting.get(message.id);
                 if (answered === undefined) {
-                    closeSheet(message.sheet);
+                    closeSheets(message);
                     break;
                 }
                 this.#waiting.delete(message.id);
-                answered({ id: message.id, sheet: message.sheet, width: message.width, height: message.height, pictures: message.pictures, ms: message.ms, isStored: message.isStored, error: null });
+                answered({ id: message.id, sheet: message.sheet, planes: message.planes, width: message.width, height: message.height, pictures: message.pictures, ms: message.ms, isStored: message.isStored, error: null });
                 break;
             }
             case FromPainter.PICTURE: {
@@ -209,6 +212,12 @@ export interface Fill {
     readonly total : number;
     /** How long the fill took (ms), once it's done. */
     readonly ms : number;
+}
+
+/** Lets a painted sheet and its planes go. */
+function closeSheets(message : PaintedMessage) {
+    closeSheet(message.sheet);
+    if (message.planes !== null) closeSheet(message.planes);
 }
 
 /** Lets a sheet no one will use go (a worker's picture holds memory until it's closed). */

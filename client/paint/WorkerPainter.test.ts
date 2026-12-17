@@ -43,7 +43,7 @@ class StandInWorker implements PaintWorkerLike {
     }
 
     painted(id : number) {
-        this.say({ kind: FromPainter.PAINTED, id, sheet: fakeDocument.createElement() as unknown as HTMLCanvasElement, width: 1, height: 1, pictures: [], ms: 3, isStored: false });
+        this.say({ kind: FromPainter.PAINTED, id, sheet: fakeDocument.createElement() as unknown as HTMLCanvasElement, planes: null, width: 1, height: 1, pictures: [], ms: 3, isStored: false });
     }
 }
 
@@ -60,7 +60,7 @@ function painterOver() {
 describe('the painter over a worker', () => {
     it('starts the worker at its resolution, and times it to ready', () => {
         const { worker, painter } = painterOver();
-        expect(worker.posted).toEqual([{ kind: ToPainter.START, resolution: 2, fonts: null }]);
+        expect(worker.posted).toEqual([{ kind: ToPainter.START, resolution: 2, fonts: null, images: [] }]);
         const ready : number[] = [];
         painter.onReady = (ms) => ready.push(ms);
         worker.say({ kind: FromPainter.READY, ms: 40 });

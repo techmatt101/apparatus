@@ -7,6 +7,8 @@ export interface PaintAnswer {
     readonly id : number;
     /** The sheet, `width` by `height` pixels, and where each picture lies on it; null if it failed. */
     readonly sheet : SheetImage | null;
+    /** Its pictures' companion planes at the same places on a sheet the same size, or null if none has one (see `PaintedSheet`). */
+    readonly planes : SheetImage | null;
     readonly width : number;
     readonly height : number;
     readonly pictures : readonly SheetPicture[];
@@ -73,5 +75,5 @@ export interface Painter {
 
 /** A failed answer to the ask `id`. */
 export function failedAnswer(id : number, error : string) : PaintAnswer {
-    return { id, sheet: null, width: 0, height: 0, pictures: [], ms: 0, isStored: false, error };
+    return { id, sheet: null, planes: null, width: 0, height: 0, pictures: [], ms: 0, isStored: false, error };
 }

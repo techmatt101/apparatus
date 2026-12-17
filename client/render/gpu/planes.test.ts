@@ -4,6 +4,7 @@ import { DrawList } from '../draw/DrawList';
 import { Space } from '../draw/Space';
 import { Texture, type TextureSource } from '../Texture';
 import { Batcher, InstanceAt, type PictureFinder } from './Batcher';
+import type { SheetPicture } from '../SheetPicture';
 import { GpuExecutor } from './GpuExecutor';
 import type { GreyLook } from './GreyLook';
 
@@ -58,5 +59,18 @@ describe('a companion plane', () => {
         fake.gpu.clear();
         executor.hold(source(64, 64, 'floor') as unknown as HTMLCanvasElement, () => {}, source(64, 64, 'floor normals'));
         expect(fake.gpu.writes.map((write) => write.isPremultiplied)).toEqual([true, false]);
+    });
+
+    it("comes from a request's plane sheet at the same place, for a picture that has one", () => {
+        const fake = fakeGpuDevice(WIDTH, HEIGHT);
+        const executor = new GpuExecutor(fake.device, GREY);
+        const picture = (key : string, x : number, size : number, hasPlane : boolean) : SheetPicture => ({
+            key, width: size, height: size, liftY: 0, x, y: 1, pixelWidth: size, pixelHeight: size, base: null, measures: [], isTransient: false, hasPlane,
+        });
+        fake.gpu.clear();
+        executor.takeSheet(source(2000, 1200, 'sheet') as unknown as HTMLCanvasElement,
+            [picture('lit', 1, 10, true), picture('plain', 13, 10, false), picture('big lit', 25, 1100, true)], () => {}, source(2000, 1200, 'planes') as unknown as HTMLCanvasElement);
+        expect(fake.gpu.writes.map((write) => write.isPremultiplied)).toEqual([true, false, true, true, false]);
+        // The atlas's: picture, plane, picture; the big one's own texture: picture, plane.
     });
 });

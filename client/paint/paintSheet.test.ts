@@ -116,7 +116,7 @@ describe('a request painted onto one sheet', () => {
     it('gives a picture with no pixels a record and no copies', () => {
         art('test-sheet-empty', () => sprite('test-sheet-empty-pic', 0, 4, 0, paintNothing));
         const sheet = paintSheet(pictureRequest('test-sheet-empty', []));
-        expect(sheet.pictures).toEqual([{ key: 'test-sheet-empty-pic', width: 0, height: 4, liftY: 0, x: 0, y: 0, pixelWidth: 0, pixelHeight: 8, base: null, measures: [], isTransient: false }]);
+        expect(sheet.pictures).toEqual([{ key: 'test-sheet-empty-pic', width: 0, height: 4, liftY: 0, x: 0, y: 0, pixelWidth: 0, pixelHeight: 8, base: null, measures: [], isTransient: false, hasPlane: false }]);
         expect((sheet.canvas as unknown as TrackingCanvas).painted).toEqual([]);
         expect([sheet.width, sheet.height]).toEqual([1, 1]);
     });

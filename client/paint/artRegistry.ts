@@ -1,13 +1,14 @@
 import type { Texture } from '../render/Texture';
 import { type PictureRequest, type PictureSource, type PlainValue, requestText } from './PictureRequest';
 import { enterRequest, leaveRequest, requestAt, requestDepth, withRequest } from './requestContext';
+import { type ImageFrame, paintImage } from './imageArt';
 import { enterOwnRun, leaveOwnRun, pictureByKey, startCollecting, startReaching, stopCollecting, stopReaching } from './pictureRecords';
 
 /**
  * The art a request can name, by name, and running a request (`runRequest`): what a worker running the same art
  * modules calls to make a request's pictures.
  *
- * Three kinds of art answer requests:
+ * Four kinds of art answer requests (an image file's frames, `EngineArt.IMAGE`, the fourth):
  * - a sprite reference (the game's sprite book registers it);
  * - a fixed piece of art (`EngineArt.FIXED`): an `ArtSprite` made while no request is being answered (at a module's top
  *   level) registers itself here by its key, and is found by it;
@@ -30,6 +31,8 @@ import { enterOwnRun, leaveOwnRun, pictureByKey, startCollecting, startReaching,
 export enum EngineArt {
     /** A fixed piece of art, by its key: `{ art: 'fixed', args: [key] }`. */
     FIXED = 'fixed',
+    /** Pictures from an image file, a frame table's worth: `{ art: 'image', args: [url, frames, planeUrl?] }` (`imageArt.ts`). */
+    IMAGE = 'image',
 }
 
 /** Something whose picture is made the first time it's asked for: an `ArtSprite`. */
@@ -79,6 +82,20 @@ export function art<A extends (PlainValue | undefined)[], R>(name : string, make
 /** Whether a name is one the engine's own art answers to. */
 function isEngineArt(name : string) : boolean {
     return (Object.values(EngineArt) as string[]).includes(name);
+}
+
+/**
+ * An image file's pictures, one for each frame of `frames` (`[x, y, width, height]` in its pixels), with `planeUrl`'s
+ * pixels as their companion planes if it's given (see `imageArt.ts`): made under their request, as art is.
+ */
+export function imagePictures(url : string, frames : readonly ImageFrame[], planeUrl : string | null = null) : Texture[] {
+    const args : PlainValue[] = planeUrl === null ? [url, frames] : [url, frames, planeUrl];
+    enterRequest(EngineArt.IMAGE, args);
+    try {
+        return paintImage(url, frames, planeUrl);
+    } finally {
+        leaveRequest();
+    }
 }
 
 /** The request for a fixed piece of art. */
@@ -137,7 +154,7 @@ interface RequestRun {
 }
 
 function run(request : PictureRequest) : RequestRun {
-    const make = request.art === EngineArt.FIXED ? paintFixed : registry.get(request.art);
+    const make = request.art === EngineArt.FIXED ? paintFixed : request.art === EngineArt.IMAGE ? paintImage : registry.get(request.art);
     if (make === undefined) throw new Error(`No art is named '${request.art}'`);
     const outerKeys = startCollecting();
     const outerReached = startReaching();
