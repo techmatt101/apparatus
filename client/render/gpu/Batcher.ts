@@ -61,7 +61,7 @@ export enum QuadKind {
  *
  * | Kind | Q0 | Q1 | C0 | C1 | C2 |
  * |---|---|---|---|---|---|
- * | SPRITE | its part of the texture (u0, v0, u1, v1) | grey, 1 if added, alpha, 1 if greyed by its mask | tint (straight) | its part of the mask (u0, v0, u1, v1) | 1 if its picture is straight (a data picture) |
+ * | SPRITE | its part of the texture (u0, v0, u1, v1) | grey, 1 if added, alpha, 1 if greyed by its mask | tint (straight) | its part of the mask (u0, v0, u1, v1) | 1 if its picture is straight (a data picture); the cosine and sine of its turn on the frame |
  * | DISC | radius, fades, outline width | | fill | fade's rim | outline |
  * | ELLIPSE (turned by the matrix) | radius x, radius y, outline width | its outline's dash, gap, dash offset | fill | | outline |
  * | RING | radius, width, dash, gap | dash offset | line | | |
@@ -154,6 +154,8 @@ export class Batch {
     binding : object | null = null;
     /** The mask bound (a data picture's texture), or null for any. */
     mask : object | null = null;
+    /** Which look draws it (a sprite's `look`): 0 the executor's own pipelines, or one a module added. */
+    look = 0;
     /** Kept within a box of the pass's whole pixels (left, top, right, bottom: `scissor`), or not. */
     scissored = false;
     readonly scissor = new Int32Array(4);
@@ -330,12 +332,12 @@ export class Batcher {
      * within the clip and its own box (a picture on one side of a line's), where it has either. A backdrop writes the whole of its
      * pass (it keeps to a box of its own), and a target's pass is the target's own: neither is kept within anything.
      */
-    #batch(pipeline : Pipeline, blend : Blend, binding : object | null, first : number, mask : object | null = null) : Batch {
+    #batch(pipeline : Pipeline, blend : Blend, binding : object | null, first : number, mask : object | null = null, look = 0) : Batch {
         const pass = this.passes[this.passCount - 1];
         this.#scissorFor(pipeline !== Pipeline.BACKDROP && !this.#inTarget, pass);
         if (pass.batchCount > 0) {
             const last = this.batches[this.batchCount - 1];
-            if (last.pipeline === pipeline && last.blend === blend && (binding === null || last.binding === null || last.binding === binding)
+            if (last.pipeline === pipeline && last.blend === blend && last.look === look && (binding === null || last.binding === null || last.binding === binding)
                 && (mask === null || last.mask === null || last.mask === mask) && this.#sameScissor(last)) {
                 if (last.binding === null) last.binding = binding;
                 if (last.mask === null) last.mask = mask;
@@ -348,6 +350,7 @@ export class Batcher {
         batch.blend = blend;
         batch.binding = binding;
         batch.mask = mask;
+        batch.look = look;
         batch.scissored = this.#scissored;
         batch.scissor.set(this.#scissor);
         batch.first = first;
@@ -527,10 +530,16 @@ export class Batcher {
         if (scaleX !== 1 || scaleY !== 1) own.scale(scaleX, scaleY);
         const blend : Blend = list.number(i, At.BLEND);
         const mask = list.mask(i);
-        const batch = this.#batch(Pipeline.QUAD, blend, spot.binding, this.instanceCount, mask === null ? null : finder.findMask(mask));
+        const batch = this.#batch(Pipeline.QUAD, blend, spot.binding, this.instanceCount, mask === null ? null : finder.findMask(mask), list.number(i, SpriteAt.LOOK));
         const at = this.#instance();
         batch.count++;
         this.#place(at, own, QuadKind.SPRITE, -width / 2, -height / 2, width / 2, height / 2);
+        // Which way it's turned on the frame, all told (a look that turns what it reads with it: a normal map's normals).
+        const across = Math.hypot(own.a, own.b);
+        if (across > 0) {
+            this.instances[at + InstanceAt.C2 + 1] = own.a / across;
+            this.instances[at + InstanceAt.C2 + 2] = own.b / across;
+        }
         const cropWidth = list.number(i, SpriteAt.CROP_WIDTH);
         if (cropWidth < 0) this.#picture(at, spot, 0, 0, 1, 1);
         else this.#picture(at, spot, list.number(i, SpriteAt.CROP_X), list.number(i, SpriteAt.CROP_Y), cropWidth, list.number(i, SpriteAt.CROP_HEIGHT));

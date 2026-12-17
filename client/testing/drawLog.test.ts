@@ -225,9 +225,9 @@ const SAMPLES : readonly Sample[] = [
     {
         name: 'sprite',
         add: (list) => list.sprite(TEXTURE, 1.5, 2.5, 3.5, 4.5).turn(0.5).scale(2.5, 3.5).crop(0.1, 0.2, 0.3, 0.4).tint(rgba(0x336699, 0.5)).grey(0.25)
-            .greyBy(MASK, 0.15, 0.25, 0.35, 0.45).alpha(0.5).blend(Blend.ADD),
+            .greyBy(MASK, 0.15, 0.25, 0.35, 0.45).alpha(0.5).blend(Blend.ADD).look(2),
         // The mask's index in the side table is changed by giving it another mask.
-        fields: [...COMMON, ...range(SpriteAt.X, SpriteAt.GREY), ...range(SpriteAt.MASK_X, SpriteAt.MASK_HEIGHT)],
+        fields: [...COMMON, ...range(SpriteAt.X, SpriteAt.GREY), ...range(SpriteAt.MASK_X, SpriteAt.LOOK)],
         otherSide: OTHER_TEXTURE,
         otherMask: OTHER_MASK,
     },
@@ -511,6 +511,7 @@ describe('what the log knows of the list', () => {
               "from",
               "grey",
               "greyBy",
+              "look",
               "middle",
               "outline",
               "scale",
@@ -599,6 +600,7 @@ describe('what the log knows of the list', () => {
               "MASK_Y=24",
               "MASK_WIDTH=25",
               "MASK_HEIGHT=26",
+              "LOOK=27",
             ],
             "stoodAt": [
               "X=6",
@@ -613,7 +615,7 @@ describe('what the log knows of the list', () => {
               "TINT_ALPHA=15",
               "GREY=16",
             ],
-            "stride": 27,
+            "stride": 28,
             "stripAt": [
               "FROM=6",
               "COUNT=7",

@@ -9,7 +9,7 @@ import { AtlasBudgets } from './AtlasBudgets';
 import type { DrawExecutor } from '../draw/DrawExecutor';
 import { HeldPicture, type HeldInParts, type HeldSource } from '../draw/HeldPicture';
 import type { DrawList, Picture } from '../draw/DrawList';
-import { DrawTarget } from '../draw/DrawTarget';
+import { DrawTarget, TargetFormat } from '../draw/DrawTarget';
 import { Batcher, FrameSource, INSTANCE_FLOATS, LINE_FLOATS, LineAt, Pipeline, type PictureFinder, type PictureSpot, VERTEX_FLOATS, VertexAt } from './Batcher';
 import type { GpuDevice } from './GpuDevice';
 import { DataTexture, DataTextures } from './DataTextures';
@@ -17,6 +17,8 @@ import { OwnTexture, OwnTextures } from './OwnTextures';
 import { CopiesInFlight } from './CopiesInFlight';
 import { SpriteAtlas, WhenFull } from './SpriteAtlas';
 import { CustomContext, type CustomPass } from './CustomPass';
+import type { LookLayouts, SpriteLook } from './SpriteLook';
+import { Blend } from '../draw/Blend';
 import { QUAD_SHADER as quadShader } from './shaders/quad.wgsl';
 import { MESH_SHADER as meshShader } from './shaders/mesh.wgsl';
 
@@ -86,10 +88,16 @@ const QUAD_CORNERS = 4;
 /** A backdrop's one full-screen triangle. */
 const BACKDROP_CORNERS = 3;
 
-/** A target's texture, kept by the target. */
+/** A target's texture (and its stencil's, if it has one), kept by the target. */
 class TargetTexture {
-    constructor(readonly texture : GPUTexture, readonly view : GPUTextureView, readonly arrayView : GPUTextureView, readonly group : GPUBindGroup) {}
+    constructor(readonly texture : GPUTexture, readonly view : GPUTextureView, readonly arrayView : GPUTextureView, readonly group : GPUBindGroup,
+        readonly stencilTexture : GPUTexture | null, readonly stencil : GPUTextureView | null, readonly bytesPerPixel : number) {}
 }
+
+/** A target's stencil's format. */
+const STENCIL_FORMAT : GPUTextureFormat = 'stencil8';
+/** A stencil attachment no pipeline of the executor's own reads or writes. */
+const STENCIL_KEPT : GPUDepthStencilState = { format: STENCIL_FORMAT };
 
 /** The frame's own colour texture, for a backdrop to read back. */
 class FrameTexture {
@@ -115,7 +123,11 @@ class Resources implements PictureFinder {
     /** Held pictures' canvases copied on this device and not yet given back (see `CopiesInFlight`). */
     readonly inFlight : CopiesInFlight;
     readonly data : DataTextures;
-    readonly pipelines : GPURenderPipeline[][];
+    /** Every pipeline made so far, by what it draws, its blend, the format it draws onto and whether a stencil goes with it. */
+    readonly #pipelines = new Map<string, GPURenderPipeline>();
+    readonly #makePipeline : (pipeline : Pipeline, blend : Blend, format : GPUTextureFormat, stencil : boolean) => GPURenderPipeline;
+    /** What a module's look's pipelines are made to fit. */
+    readonly lookLayouts : LookLayouts;
     readonly shared : GPUBindGroup;
     readonly pictureLayout : GPUBindGroupLayout;
     readonly maskLayout : GPUBindGroupLayout;
@@ -197,25 +209,51 @@ class Resources implements PictureFinder {
             ],
         }];
         const pipeline = (module : GPUShaderModule, entry : string, buffers : GPUVertexBufferLayout[], topology : GPUPrimitiveTopology, blend : GPUBlendState | undefined,
-            fragment = entry) =>
+            targetFormat : GPUTextureFormat, stencil : boolean, fragment = entry) =>
             device.createRenderPipeline({
                 layout,
                 vertex: { module, entryPoint: `${entry}Vertex`, buffers },
-                fragment: { module, entryPoint: `${fragment}Fragment`, targets: [{ format, blend }] },
+                fragment: { module, entryPoint: `${fragment}Fragment`, targets: [{ format: targetFormat, blend }] },
                 primitive: { topology },
+                depthStencil: stencil ? STENCIL_KEPT : undefined,
             });
-        this.pipelines = [
-            /* Pipeline.QUAD */ BLEND_STATES.map((blend) => pipeline(quad, 'quad', quadBuffers, 'triangle-strip', blend)),
-            /* Pipeline.MESH */ BLEND_STATES.map((blend) => pipeline(mesh, 'mesh', meshBuffers, 'triangle-list', blend)),
-            /* Pipeline.BACKDROP */ [pipeline(quad, 'backdrop', quadBuffers, 'triangle-list', undefined)],
-            /* Pipeline.LINE */ BLEND_STATES.map((blend) => pipeline(mesh, 'line', lineBuffers, 'triangle-list', blend, 'mesh')),
-        ];
+        this.#makePipeline = (kind, blend, targetFormat, stencil) => {
+            switch (kind) {
+                case Pipeline.QUAD:
+                    return pipeline(quad, 'quad', quadBuffers, 'triangle-strip', BLEND_STATES[blend], targetFormat, stencil);
+                case Pipeline.MESH:
+                    return pipeline(mesh, 'mesh', meshBuffers, 'triangle-list', BLEND_STATES[blend], targetFormat, stencil);
+                case Pipeline.BACKDROP:
+                    return pipeline(quad, 'backdrop', quadBuffers, 'triangle-list', undefined, targetFormat, stencil);
+                case Pipeline.LINE:
+                    return pipeline(mesh, 'line', lineBuffers, 'triangle-list', BLEND_STATES[blend], targetFormat, stencil, 'mesh');
+            }
+        };
+        // The canvas's are made now, as they always were: the first frame doesn't wait on them.
+        for (const kind of [Pipeline.QUAD, Pipeline.MESH, Pipeline.BACKDROP, Pipeline.LINE]) {
+            for (let blend = Blend.NORMAL; blend <= Blend.SCREEN; blend++) {
+                this.pipeline(kind, blend, format, false);
+                if (kind === Pipeline.BACKDROP) break;
+            }
+        }
+        this.lookLayouts = { shared: sharedLayout, picture: this.pictureLayout, mask: this.maskLayout, instances: quadBuffers };
         const blank = this.#texture(1, 1, 'rgba8unorm', TextureUse.TEXTURE_BINDING);
         this.#blank = this.#pictureGroup(blank.createView({ dimension: '2d-array' }));
         this.#blankMask = device.createBindGroup({ layout: this.maskLayout, entries: [{ binding: 0, resource: blank.createView() }] });
         this.instances = device.createBuffer({ size: INSTANCE_BYTES * 256, usage: BufferUse.VERTEX | BufferUse.COPY_DST });
         this.vertices = device.createBuffer({ size: VERTEX_BYTES * 256, usage: BufferUse.VERTEX | BufferUse.COPY_DST });
         this.lines = device.createBuffer({ size: LINE_BYTES * 1024, usage: BufferUse.VERTEX | BufferUse.COPY_DST });
+    }
+
+    /** The pipeline for what a batch draws, its blend (none for a backdrop), the format it draws onto and whether a stencil goes with it: made the first time it's asked for. */
+    pipeline(kind : Pipeline, blend : Blend, format : GPUTextureFormat, stencil : boolean) : GPURenderPipeline {
+        const key = `${kind} ${kind === Pipeline.BACKDROP ? 0 : blend} ${format} ${stencil ? 1 : 0}`;
+        let made = this.#pipelines.get(key);
+        if (made === undefined) {
+            made = this.#makePipeline(kind, kind === Pipeline.BACKDROP ? Blend.NORMAL : blend, format, stencil);
+            this.#pipelines.set(key, made);
+        }
+        return made;
     }
 
     #texture(width : number, height : number, format : GPUTextureFormat, usage : GPUTextureUsageFlags) : GPUTexture {
@@ -308,12 +346,16 @@ class Resources implements PictureFinder {
         let made = this.#targets.get(target);
         if (made !== undefined && (made.texture.width !== target.width || made.texture.height !== target.height)) {
             this.#destroy(made.texture);
+            if (made.stencilTexture !== null) this.#destroy(made.stencilTexture);
             made = undefined;
         }
         if (made === undefined) {
-            const texture = this.#texture(target.width, target.height, this.format, TextureUse.RENDER_ATTACHMENT | TextureUse.TEXTURE_BINDING);
+            const isFloat = target.format === TargetFormat.HALF_FLOAT;
+            const texture = this.#texture(target.width, target.height, isFloat ? 'rgba16float' : this.format, TextureUse.RENDER_ATTACHMENT | TextureUse.TEXTURE_BINDING);
             const arrayView = texture.createView({ dimension: '2d-array' });
-            made = new TargetTexture(texture, texture.createView(), arrayView, this.#pictureGroup(arrayView));
+            const stencil = target.stencil ? this.#texture(target.width, target.height, STENCIL_FORMAT, TextureUse.RENDER_ATTACHMENT) : null;
+            made = new TargetTexture(texture, texture.createView(), arrayView, this.#pictureGroup(arrayView), stencil, stencil?.createView() ?? null,
+                (isFloat ? 8 : 4) + (target.stencil ? 1 : 0));
             this.#targets.set(target, made);
         }
         return made;
@@ -378,7 +420,7 @@ class Resources implements PictureFinder {
     /** The bytes held in the targets' and the frame's own textures. */
     get ownBytes() : number {
         let bytes = 0;
-        for (const target of this.#targets.values()) bytes += target.texture.width * target.texture.height * BYTES_PER_PIXEL;
+        for (const target of this.#targets.values()) bytes += target.texture.width * target.texture.height * target.bytesPerPixel;
         for (const frame of this.#frames) if (frame !== null) bytes += frame.width * frame.height * BYTES_PER_PIXEL;
         return bytes;
     }
@@ -433,6 +475,8 @@ export class GpuExecutor implements DrawExecutor {
     #gate : PictureGate = PAINTED_HERE;
     /** The modules that play custom steps, by kind. */
     readonly #extensions = new Map<number, CustomPass>();
+    /** The looks modules added, by number (`SpriteEdit.look`). */
+    readonly #looks = new Map<number, SpriteLook>();
     readonly #context = new CustomContext();
 
     /** How a picture drawn with some grey is greyed (the game's look). */
@@ -452,6 +496,7 @@ export class GpuExecutor implements DrawExecutor {
             this.#resources.inFlight.flush();
             this.#resources = this.#made();
             for (const extension of this.#extensions.values()) extension.setup(gpu.device, gpu.format);
+            for (const look of this.#looks.values()) look.setup(gpu.device, this.#resources.lookLayouts);
             if (lost.length > 0) this.onPicturesLost?.(lost);
             this.onHeldLost?.();
             this.onDeviceRebuilt?.(gpu.device);
@@ -460,6 +505,16 @@ export class GpuExecutor implements DrawExecutor {
         context.counts = this.counts;
         context.find = (picture, spot) => this.#resources.find(picture, spot);
         context.pictureGroup = (spot) => this.#resources.group(spot.binding, context.width, context.height);
+    }
+
+    /**
+     * Draws the sprites drawn with look `look` (a number above 0: `SpriteEdit.look`) by a module's own pipelines from now on: its
+     * `setup` is run now, and again on each new device after a loss. A sprite drawn with a look nobody added throws as it's played.
+     */
+    addLook(look : number, sprites : SpriteLook) {
+        if (look <= 0 || this.#looks.has(look)) throw new Error(`Look ${look} is the executor's own or added already`);
+        this.#looks.set(look, sprites);
+        sprites.setup(this.gpu.device, this.#resources.lookLayouts);
     }
 
     /**
@@ -610,6 +665,9 @@ export class GpuExecutor implements DrawExecutor {
             }
             const [red, green, blue, alpha] = pass.clear;
             begun++;
+            const target = pass.target === null ? null : resources.target(pass.target);
+            const stencil = target !== null && target.stencil !== null;
+            const format = target === null ? resources.format : target.texture.format;
             const render = encoder.beginRenderPass({
                 colorAttachments: [{
                     view,
@@ -617,6 +675,7 @@ export class GpuExecutor implements DrawExecutor {
                     storeOp: 'store',
                     clearValue: { r: red * alpha, g: green * alpha, b: blue * alpha, a: alpha },
                 }],
+                depthStencilAttachment: stencil ? { view: target.stencil!, stencilLoadOp: 'clear', stencilClearValue: 0, stencilStoreOp: 'discard' } : undefined,
             });
             render.setBindGroup(0, resources.shared);
             let scissored = false;
@@ -632,7 +691,14 @@ export class GpuExecutor implements DrawExecutor {
                     render.setScissorRect(0, 0, pass.width, pass.height);
                     scissored = false;
                 }
-                render.setPipeline(resources.pipelines[batch.pipeline][batch.pipeline === Pipeline.BACKDROP ? 0 : batch.blend]);
+                if (batch.look !== 0) {
+                    const look = this.#looks.get(batch.look);
+                    if (look === undefined) throw new Error(`No look ${batch.look} was added`);
+                    render.setPipeline(look.pipeline(batch.blend, format, stencil));
+                    look.bind(render);
+                } else {
+                    render.setPipeline(resources.pipeline(batch.pipeline, batch.blend, format, stencil));
+                }
                 render.setBindGroup(1, resources.group(batch.binding, width, height));
                 render.setBindGroup(2, resources.maskGroup(batch.mask));
                 if (batch.pipeline === Pipeline.MESH) {

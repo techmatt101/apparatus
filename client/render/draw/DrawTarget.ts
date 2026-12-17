@@ -1,5 +1,21 @@
 import { type Colour, rgb } from './colour';
 
+/** What a target's pixels are kept in. */
+export enum TargetFormat {
+    /** The canvas's own (8 bits a channel). */
+    CANVAS,
+    /** A float a channel (16 bits, `rgba16float`), for sums that go past 1: light added up. */
+    HALF_FLOAT,
+}
+
+/** A target's options. */
+export interface TargetOptions {
+    /** What its pixels are kept in (`CANVAS` unless said). */
+    readonly format? : TargetFormat;
+    /** Whether a stencil (8 bits, cleared to 0 each time it's begun) goes with it, for what draws into it to mark and test (none unless said). */
+    readonly stencil? : boolean;
+}
+
 /**
  * A small picture the frame draws for itself (the Castle's light map, say): drawn into between
  * `DrawList.target(it)` and `endTarget()`, then drawn with `sprite(it, ...)` like any picture. Made
@@ -11,9 +27,14 @@ export class DrawTarget {
     #width : number;
     #height : number;
 
-    constructor(width : number, height : number, readonly clear : Colour = rgb(0x000000)) {
+    readonly format : TargetFormat;
+    readonly stencil : boolean;
+
+    constructor(width : number, height : number, readonly clear : Colour = rgb(0x000000), { format = TargetFormat.CANVAS, stencil = false } : TargetOptions = {}) {
         this.#width = width;
         this.#height = height;
+        this.format = format;
+        this.stencil = stencil;
     }
 
     get width() : number {

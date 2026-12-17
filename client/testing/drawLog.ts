@@ -127,6 +127,7 @@ function lineOf(list : DrawList, i : number, names : FrameNames | null) : string
             if (list.number(i, SpriteAt.CROP_WIDTH) >= 0) text += ` crop=${numbersOf(list, i, SpriteAt.CROP_X, 4)}`;
             const mask = list.mask(i);
             if (mask !== null) text += ` greyBy=${dataName(mask)} ${numbersOf(list, i, SpriteAt.MASK_X, 4)}`;
+            if (list.number(i, SpriteAt.LOOK) !== 0) text += ` look=${logNumber(list.number(i, SpriteAt.LOOK))}`;
             return text + tintAndGrey(list, i, SpriteAt.TINT_RED, SpriteAt.GREY) + common(list, i);
         }
         case Op.STOOD:

@@ -345,7 +345,7 @@ describe('the draw list', () => {
         const deepest = list.number(many * 2 - 1, At.MATRIX) * 6;
         expect(list.matrices[deepest + 4]).toBe(many * (many - 1) / 2);
         expect(list.number(many * 3 - 1, At.MATRIX)).toBe(0);
-        expect(STRIDE).toBe(ShapeAt.COLOUR_2 + 4);
+        expect(STRIDE).toBe(Math.max(ShapeAt.COLOUR_2 + 4, SpriteAt.LOOK + 1));
     });
 
     it('starts empty again after reset, keeping nothing from before in its side table', () => {

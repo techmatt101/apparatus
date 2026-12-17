@@ -158,6 +158,14 @@ its own. Cake Adventure (`shauni/src/cake`) is the full example; the paths below
     The payload's `logLine()` is what `drawLog` pins. `executor.onDeviceRebuilt(device)` is told after a loss once all
     of that is made again. Tested with `client/testing/fakeGpu.ts` (a device that records passes, pipelines, draws and
     writes; `fakeGpuDevice()` with `loseDevice()`).
+  - *Looks.* `executor.addLook(n, look)` (`client/render/gpu/SpriteLook.ts`) draws every sprite said with `.look(n)` by the
+    module's own pipelines (`look.pipeline(blend, format, stencil)`, made to fit the executor's instances and bind groups
+    0 to 2, `look.setup(device, layouts)`) and whatever it binds from group 3 on (`look.bind(pass)`): sprites and floors
+    lit by a module's lights. A batch breaks where the look changes. Every sprite's instance carries the cosine and sine
+    of its turn on the frame (`InstanceAt.C2` + 1, + 2), for a look that turns what it reads (normals).
+  - *Target options.* `new DrawTarget(width, height, clear, { format: TargetFormat.HALF_FLOAT, stencil: true })`: a
+    target in `rgba16float` (sums past 1) with an 8-bit stencil cleared each time it's begun. The executor's pipelines are
+    made the first time they're needed for each (pipeline, blend, format, stencil); the canvas's at once, as before.
 - **The shell** runs the page: see "Writing a game on the shell".
 - **Dev pages** are thin files too, each loading the prelude and the engine through one module graph and calling
   `runDrawGallery`, `runPainterGallery` (the game's poses, `client/poses/Pose.ts`) or `runPaintCheck`

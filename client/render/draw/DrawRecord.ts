@@ -72,6 +72,8 @@ export enum SpriteAt {
     TINT_RED, TINT_GREEN, TINT_BLUE, TINT_ALPHA,
     GREY,
     MASK, MASK_X, MASK_Y, MASK_WIDTH, MASK_HEIGHT,
+    /** Which look draws it: 0 the executor's own, or one a module added (`GpuExecutor.addLook`). */
+    LOOK,
 }
 
 /** STOOD: `standUpright`'s numbers (its feet at X on the foot line, turned by ANGLE about PIVOT above them, then scaled about them), a tint and how grey, as a sprite's. */
@@ -163,5 +165,5 @@ export enum TargetAt { WIDTH = At.FIRST, HEIGHT }
  */
 export enum BackdropAt { EFFECT = At.FIRST, P0, P1, P2, P3, LEFT, TOP, WIDTH, HEIGHT, COLOUR = ShapeAt.COLOUR_0 }
 
-/** How many numbers a record takes: enough for the longest (a shape's three colours; a sprite's mask fits in as many). */
-export const STRIDE = ShapeAt.COLOUR_2 + 4;
+/** How many numbers a record takes: enough for the longest (a shape's three colours, or a sprite's mask and look). */
+export const STRIDE = Math.max(ShapeAt.COLOUR_2 + 4, SpriteAt.LOOK + 1);

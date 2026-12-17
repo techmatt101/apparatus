@@ -70,6 +70,11 @@ export interface SpriteEdit extends Edit {
      * `width`, `height` are the part of the mask laid over its box, as shares of the mask (0 to 1 across and down).
      */
     greyBy(mask : DataPicture, x : number, y : number, width : number, height : number) : this;
+    /**
+     * Drawn by a look a module added to the executor (`GpuExecutor.addLook`: its own pipelines, reading what it binds beside the
+     * picture), in place of the executor's own: a sprite lit by a module's lights. 0 (the default) is the executor's own.
+     */
+    look(look : number) : this;
 }
 
 /** A stood sprite's options. */
@@ -227,6 +232,12 @@ class CommandEdit implements SpriteEdit, StoodEdit, ShapeEdit, BackdropEdit, Sid
         this.#set(SpriteAt.MASK_Y, y);
         this.#set(SpriteAt.MASK_WIDTH, width);
         this.#set(SpriteAt.MASK_HEIGHT, height);
+        return this;
+    }
+
+    look(look : number) : this {
+        if (this.#op() !== Op.SPRITE) throw this.#wrongCommand('look');
+        this.#set(SpriteAt.LOOK, look);
         return this;
     }
 
