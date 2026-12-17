@@ -10,7 +10,8 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc",
-    "lint": "oxlint"
+    "lint": "oxlint",
+    "check-asc": "node tools/asc/checkAsc.ts"
   },
   "peerDependencies": {
     "assemblyscript": "0.28.20"
