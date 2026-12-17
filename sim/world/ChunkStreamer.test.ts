@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ChunkStreamer, isInChunk } from './ChunkStreamer';
+import { ChunkMaker, ChunkStreamer, ChunkStreamerOptions, isInChunk } from './ChunkStreamer';
 import { CHUNK_EVENT_STRIDE, ChunkEvent } from '../../contract/world/chunkEvents';
 import { type ChunkData } from '../../contract/world/chunk';
-import { CHUNK_SIZE, CHUNK_TILES } from '../../contract/world/constants';
+import { CHUNK_SIZE, CHUNK_TILES, chunkId } from '../../contract/world/constants';
 
 /** An empty chunk wherever it's asked for: the streamer only cares where a chunk is, not what's in it. */
 function emptyChunk(_seed : number, cx : number, cy : number) : ChunkData {
@@ -152,6 +152,73 @@ describe('ChunkStreamer', () => {
             streamer.stop();
             expect(streamer.ahead.count).toBe(0);
             expect(streamer.prepareAhead()).toBe(false);
+        });
+    });
+
+    describe('as a game says to stream', () => {
+        /** Makes empty chunks, keeping those handed back to make again. */
+        class Pooled extends ChunkMaker<ChunkData> {
+            spare : ChunkData[] = [];
+            made = 0;
+            reused = 0;
+
+            make(seed : number, cx : number, cy : number) : ChunkData {
+                this.made++;
+                const chunk = this.spare.pop();
+                if (chunk === undefined) return emptyChunk(seed, cx, cy);
+                this.reused++;
+                chunk.cx = cx;
+                chunk.cy = cy;
+                return chunk;
+            }
+
+            recycle(chunk : ChunkData) {
+                this.spare.push(chunk);
+            }
+        }
+
+        it('loads as many chunks an update as it is told, nearest first, the same chunks one at a time would load', () => {
+            const options = new ChunkStreamerOptions<ChunkData>();
+            options.loadsPerUpdate = 6;
+            const six = new ChunkStreamer(9, emptyChunk, options), one = new ChunkStreamer(9, emptyChunk);
+            six.update({ x: CHUNK_SIZE / 2, y: CHUNK_SIZE / 2 }, 600, 300);
+            for (let i = 0; i < 6; i++) one.update({ x: CHUNK_SIZE / 2, y: CHUNK_SIZE / 2 }, 600, 300);
+            expect(six.loadedCount).toBe(6);
+            expect(six.chunks().map((chunk) => chunk.key)).toEqual(one.chunks().map((chunk) => chunk.key));
+        });
+
+        it('loads every chunk wanted at its first update when told to, then as many as ever', () => {
+            const options = new ChunkStreamerOptions<ChunkData>();
+            options.loadsAllAtFirstUpdate = true;
+            const streamer = new ChunkStreamer(9, emptyChunk, options), around = new ChunkStreamer(9, emptyChunk);
+            streamer.update({ x: 0, y: 0 }, 600, 300);
+            around.loadAround({ x: 0, y: 0 }, 600, 300);
+            expect(streamer.loadedCount).toBe(around.loadedCount);
+            const before = streamer.loadedCount;
+            streamer.update({ x: CHUNK_SIZE * 3, y: 0 }, 600, 300);
+            expect(streamer.loadedCount).toBeLessThanOrEqual(before);
+        });
+
+        it('makes its chunks with the maker it is given, handing each back once it has unloaded and been heard going', () => {
+            const options = new ChunkStreamerOptions<ChunkData>(), maker = new Pooled();
+            options.maker = maker;
+            const streamer = new ChunkStreamer(9, emptyChunk, options);
+            const heard : string[] = [];
+            streamer.unloaded.onClosure((chunk) => heard.push(`${chunk.key} spare ${maker.spare.includes(chunk)}`));
+            streamer.loadAround({ x: 0, y: 0 }, 600, 300);
+            const first = streamer.loadedCount;
+            streamer.loadAround({ x: CHUNK_SIZE * 20, y: 0 }, 600, 300);
+            expect(heard).toHaveLength(first);
+            expect(heard[0]).toMatch(/spare false$/);
+            expect(maker.reused).toBe(Math.min(first, streamer.loadedCount));
+            expect(streamer.chunkAt(20, 0)!.key).toBe('20,0');
+        });
+
+        it('keys each chunk by a number of its own, round the origin both ways', () => {
+            const ids = new Set<number>();
+            for (let cx = -3; cx <= 3; cx++) for (let cy = -3; cy <= 3; cy++) ids.add(chunkId(cx, cy));
+            expect(ids.size).toBe(49);
+            expect(chunkId(-32768, 32767)).not.toBe(chunkId(32767, -32768));
         });
     });
 });

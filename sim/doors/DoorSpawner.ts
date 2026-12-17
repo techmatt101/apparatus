@@ -4,7 +4,7 @@ import { TopDownLevel } from '../core/level/TopDownLevel';
 import { Pool, PoolFactory } from '../util/Pool';
 import { Listener, Listener0, Signal } from '../util/Signal';
 import { chunkIndexOf } from '../world/ChunkStreamer';
-import { chunkKey } from '../../contract/world/constants';
+import { chunkId } from '../../contract/world/constants';
 import { distanceToBox } from '../geometry/overlap';
 import { IVector } from '../../contract/world/IVector';
 import { ChunkData, ChunkDoor } from '../../contract/world/chunk';
@@ -20,9 +20,10 @@ export class DoorSpawner<D extends ChunkData = ChunkData> {
 
     private pool! : Pool<Entity>;
     private style : DoorStyle;
-    private doorsByChunk : Map<string, Entity[]> = new Map<string, Entity[]>();
+    /** Each chunk's doors, by its chunkId. */
+    private doorsByChunk : Map<i32, Entity[]> = new Map<i32, Entity[]>();
     /** The keys of doorsByChunk, in the order the map keeps them. */
-    private chunkKeys : string[] = [];
+    private chunkIds : i32[] = [];
     private doorKeyOf : Map<Entity, string> = new Map<Entity, string>();
     /** Every door left open, by chunk and doorway, so it's hung open again when its chunk comes back (and shut, once shut again). */
     private openDoorKeys : Set<string> = new Set<string>();
@@ -65,9 +66,9 @@ export class DoorSpawner<D extends ChunkData = ChunkData> {
 
     /** The door covering this world point, if one does. */
     doorAt(x : number, y : number) : Entity | null {
-        const key = chunkKey(chunkIndexOf(x), chunkIndexOf(y));
-        if (!this.doorsByChunk.has(key)) return null;
-        const doors = this.doorsByChunk.get(key)!;
+        const id = chunkId(chunkIndexOf(x), chunkIndexOf(y));
+        if (!this.doorsByChunk.has(id)) return null;
+        const doors = this.doorsByChunk.get(id)!;
         for (let i = 0; i < doors.length; i++) {
             const door = doors[i];
             const box = door.geometry;
@@ -81,9 +82,9 @@ export class DoorSpawner<D extends ChunkData = ChunkData> {
     forEachDoorNear(point : IVector, radius : number, each : Listener<Entity>) : void {
         for (let cy = chunkIndexOf(point.y - radius); cy <= chunkIndexOf(point.y + radius); cy++) {
             for (let cx = chunkIndexOf(point.x - radius); cx <= chunkIndexOf(point.x + radius); cx++) {
-                const key = chunkKey(cx, cy);
-                if (!this.doorsByChunk.has(key)) continue;
-                const doors = this.doorsByChunk.get(key)!;
+                const id = chunkId(cx, cy);
+                if (!this.doorsByChunk.has(id)) continue;
+                const doors = this.doorsByChunk.get(id)!;
                 for (let i = 0; i < doors.length; i++) {
                     if (doors[i].active && distanceToBox(doors[i].geometry, point) <= radius) each.hear(doors[i]);
                 }
@@ -94,9 +95,9 @@ export class DoorSpawner<D extends ChunkData = ChunkData> {
     /** Every door whose chunk is loaded that passes `test`, given the door and its doorway as its chunk records it. */
     doorsWhere(test : (door : Entity, doorway : ChunkDoor) => boolean) : Entity[] {
         const found : Entity[] = [];
-        const chunkKeys = this.chunkKeys;
-        for (let c = 0; c < chunkKeys.length; c++) {
-            const doors = this.doorsByChunk.get(chunkKeys[c])!;
+        const chunkIds = this.chunkIds;
+        for (let c = 0; c < chunkIds.length; c++) {
+            const doors = this.doorsByChunk.get(chunkIds[c])!;
             for (let i = 0; i < doors.length; i++) {
                 const door = doors[i];
                 if (door.active && this.doorwayOf.has(door) && test(door, this.doorwayOf.get(door)!)) found.push(door);
@@ -124,21 +125,23 @@ export class DoorSpawner<D extends ChunkData = ChunkData> {
             this.doorwayOf.set(door, chunkDoor);
             placed.push(door);
         }
-        if (!this.doorsByChunk.has(chunk.key)) this.chunkKeys.push(chunk.key);
-        this.doorsByChunk.set(chunk.key, placed);
+        const id = chunkId(chunk.cx, chunk.cy);
+        if (!this.doorsByChunk.has(id)) this.chunkIds.push(id);
+        this.doorsByChunk.set(id, placed);
     }
 
     /** Takes a chunk's doors down again (as the chunk unloads). */
     removeDoors(chunk : D) : void {
-        if (!this.doorsByChunk.has(chunk.key)) return;
-        const doors = this.doorsByChunk.get(chunk.key)!;
+        const id = chunkId(chunk.cx, chunk.cy);
+        if (!this.doorsByChunk.has(id)) return;
+        const doors = this.doorsByChunk.get(id)!;
         for (let i = 0; i < doors.length; i++) {
             doors[i].release();
             this.doorKeyOf.delete(doors[i]);
             this.doorwayOf.delete(doors[i]);
         }
-        this.doorsByChunk.delete(chunk.key);
-        this.chunkKeys.splice(this.chunkKeys.indexOf(chunk.key), 1);
+        this.doorsByChunk.delete(id);
+        this.chunkIds.splice(this.chunkIds.indexOf(id), 1);
     }
 
     /** Remembers a door as open or shut once it swings, and says so (see swung). */

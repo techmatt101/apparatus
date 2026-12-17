@@ -1,9 +1,9 @@
-import { CHUNK_SIZE, chunkKey } from '../../contract/world/constants';
+import { CHUNK_SIZE, chunkId, chunkKey } from '../../contract/world/constants';
 import { ChunkData } from '../../contract/world/chunk';
 import { Signal } from '../util/Signal';
 import { IVector } from '../../contract/world/IVector';
 import { ChunkEvent, ChunkEventLog } from '../../contract/world/chunkEvents';
-import { sortStably } from '../util/sortStably';
+import { sortStably, StableSorter } from '../util/sortStably';
 import { setValuesOf, valuesOf } from '../util/collections';
 import { ChunkSpot, ChunksAhead } from './ChunksAhead';
 
@@ -48,6 +48,43 @@ const SPEED_LEARNT : number = 0.2;
 /** One a frame: each new chunk is painted (by the client, as it reads `events`) and greyed, and two at once was a visible hitch on phones. They load a chunk ahead of the screen, so one a frame keeps up. */
 const CHUNKS_GENERATED_PER_UPDATE : number = 1;
 
+/**
+ * What makes a ChunkStreamer's chunks, for a game that keeps them to make again: `make` gives the chunk at (cx, cy) as
+ * the seed makes it, and `recycle` is handed each chunk once it has unloaded and every listener has heard (a chunk made
+ * ahead and let go is not handed back). A maker that pools its chunks makes one from those handed back.
+ */
+export abstract class ChunkMaker<D extends ChunkData> {
+    abstract make(seed : number, cx : number, cy : number) : D;
+
+    /** Takes back a chunk that's unloaded, to make another from: nothing unless the maker keeps them. */
+    recycle(chunk : D) : void {}
+}
+
+/** A ChunkMaker that calls a function, and keeps nothing (what `new ChunkStreamer(seed, generate)` makes with). */
+class MakesWith<D extends ChunkData> extends ChunkMaker<D> {
+    private readonly generate : (seed : number, cx : number, cy : number) => D;
+
+    constructor(generate : (seed : number, cx : number, cy : number) => D) {
+        super();
+        this.generate = generate;
+    }
+
+    make(seed : number, cx : number, cy : number) : D {
+        const generate = this.generate;
+        return generate(seed, cx, cy);
+    }
+}
+
+/** How a ChunkStreamer streams: as it always has unless a game says otherwise. */
+export class ChunkStreamerOptions<D extends ChunkData> {
+    /** How many missing chunks `update` loads at most, nearest first. */
+    loadsPerUpdate : i32 = i32(CHUNKS_GENERATED_PER_UPDATE);
+    /** Whether the first `update` loads every chunk wanted round the focus at once, as `loadAround` does. */
+    loadsAllAtFirstUpdate : boolean = false;
+    /** What makes the chunks, in place of the function the streamer was given (one that pools them, say), or null. */
+    maker : ChunkMaker<D> | null = null;
+}
+
 export function chunkIndexOf(position : number) : number {
     return Math.floor(position / CHUNK_SIZE);
 }
@@ -87,13 +124,12 @@ function nearerFirst(a : Missing, b : Missing) : i32 {
     return a.distance < b.distance ? -1 : a.distance > b.distance ? 1 : 0;
 }
 
-function rangeAround(focus : IVector, halfWidth : number, halfHeight : number, marginChunks : number) : ChunkRange {
-    return {
-        minCx: chunkIndexOf(focus.x - halfWidth) - marginChunks,
-        maxCx: chunkIndexOf(focus.x + halfWidth) + marginChunks,
-        minCy: chunkIndexOf(focus.y - halfHeight) - marginChunks,
-        maxCy: chunkIndexOf(focus.y + halfHeight) + marginChunks,
-    };
+function rangeAroundInto(range : ChunkRange, focus : IVector, halfWidth : number, halfHeight : number, marginChunks : number) : ChunkRange {
+    range.minCx = chunkIndexOf(focus.x - halfWidth) - marginChunks;
+    range.maxCx = chunkIndexOf(focus.x + halfWidth) + marginChunks;
+    range.minCy = chunkIndexOf(focus.y - halfHeight) - marginChunks;
+    range.maxCy = chunkIndexOf(focus.y + halfHeight) + marginChunks;
+    return range;
 }
 
 function isInRange(range : ChunkRange, cx : number, cy : number) : boolean {
@@ -111,8 +147,10 @@ export class ChunkStreamer<D extends ChunkData = ChunkData> implements ChunkSour
     readonly loaded : Signal<D> = new Signal<D>();
     readonly unloaded : Signal<D> = new Signal<D>();
     /** Makes the chunk at (cx, cy) of the world grown from a seed. */
-    private generate : (seed : number, cx : number, cy : number) => D;
-    private chunksValue : Map<string, D> = new Map<string, D>();
+    private maker : ChunkMaker<D>;
+    private loadsPerUpdate : number;
+    private loadsAllAtNextUpdate : boolean;
+    private chunksValue : Map<i32, D> = new Map<i32, D>();
     private chunkList : D[] = [];
     private versionValue : number = 0;
     private wanted : ChunkRange | null = null;
@@ -121,8 +159,8 @@ export class ChunkStreamer<D extends ChunkData = ChunkData> implements ChunkSour
     /** Chunks made ahead of time (see prepareAhead), taken from here as they load: whoever made them. */
     readonly ahead : ChunksAhead<D> = new ChunksAhead<D>();
     /** Chunks asked of another instance of the game (askAhead) and not here yet, and those of `ahead` made there, by key. */
-    private asked : Map<string, ChunkSpot> = new Map<string, ChunkSpot>();
-    private madeElsewhere : Set<string> = new Set<string>();
+    private asked : Map<i32, ChunkSpot> = new Map<i32, ChunkSpot>();
+    private madeElsewhere : Set<i32> = new Set<i32>();
     /** How the chunks loaded so far came to be made (for the hitch readout). */
     readonly origins : ChunkOrigins = new ChunkOrigins();
     /** Where the focus was (in chunks), how fast it's been moving (chunks a step), and the half view it was given. */
@@ -133,10 +171,21 @@ export class ChunkStreamer<D extends ChunkData = ChunkData> implements ChunkSour
     private hasFocus : boolean = false;
     private halfWidth : number = 0;
     private halfHeight : number = 0;
+    /** The chunks missing from what's wanted, nearest first, and every Missing made so far to fill it: kept from step to step. */
+    private missing : Missing[] = [];
+    private spareMissing : Missing[] = [];
+    private missingSorter : StableSorter<Missing> = new StableSorter<Missing>();
+    /** The ranges `retarget` works out, kept from step to step. */
+    private keptRange : ChunkRange = new ChunkRange();
+    private wantedRange : ChunkRange = new ChunkRange();
 
-    constructor(seed : number, generate : (seed : number, cx : number, cy : number) => D) {
+    /** `generate` makes the chunk at (cx, cy) from the seed; `options` say how to stream, if not as ever (see ChunkStreamerOptions). */
+    constructor(seed : number, generate : (seed : number, cx : number, cy : number) => D, options : ChunkStreamerOptions<D> | null = null) {
         this.seed = seed;
-        this.generate = generate;
+        const maker = options !== null ? options.maker : null;
+        this.maker = maker !== null ? maker : new MakesWith<D>(generate);
+        this.loadsPerUpdate = options !== null ? options.loadsPerUpdate : CHUNKS_GENERATED_PER_UPDATE;
+        this.loadsAllAtNextUpdate = options !== null && options.loadsAllAtFirstUpdate;
     }
 
     get madeAhead() : Signal<D> {
@@ -161,8 +210,8 @@ export class ChunkStreamer<D extends ChunkData = ChunkData> implements ChunkSour
     }
 
     chunkAt(cx : number, cy : number) : D | null {
-        const key = chunkKey(cx, cy);
-        return this.chunksValue.has(key) ? this.chunksValue.get(key)! : null;
+        const id = chunkId(cx, cy);
+        return this.chunksValue.has(id) ? this.chunksValue.get(id)! : null;
     }
 
     /** Lets every chunk go at once, as the game is taken down: no one is told (whoever painted them lets their pictures go too). */
@@ -187,7 +236,7 @@ export class ChunkStreamer<D extends ChunkData = ChunkData> implements ChunkSour
     prepareAhead(onlyWanted : boolean = false) : boolean {
         const spots = this.nextAhead(1, onlyWanted ? LOAD_MARGIN_CHUNKS : AHEAD_MARGIN_CHUNKS, !onlyWanted);
         if (spots.length === 0) return false;
-        this.ahead.keep(this.generate(this.seed, spots[0].cx, spots[0].cy));
+        this.ahead.keep(this.maker.make(this.seed, spots[0].cx, spots[0].cy));
         return true;
     }
 
@@ -199,7 +248,7 @@ export class ChunkStreamer<D extends ChunkData = ChunkData> implements ChunkSour
         const spots = this.nextAhead(count, AHEAD_MARGIN_CHUNKS, true);
         for (let i = 0; i < spots.length; i++) {
             const spot = spots[i];
-            this.asked.set(chunkKey(spot.cx, spot.cy), spot);
+            this.asked.set(chunkId(spot.cx, spot.cy), spot);
         }
         return spots;
     }
@@ -209,10 +258,10 @@ export class ChunkStreamer<D extends ChunkData = ChunkData> implements ChunkSour
      * already (or made here meanwhile). Returns whether it was kept.
      */
     keepMadeElsewhere(chunk : D) : boolean {
-        const key = chunkKey(chunk.cx, chunk.cy);
-        this.asked.delete(key);
-        if (this.chunksValue.has(key) || this.ahead.has(chunk.cx, chunk.cy)) return false;
-        this.madeElsewhere.add(key);
+        const id = chunkId(chunk.cx, chunk.cy);
+        this.asked.delete(id);
+        if (this.chunksValue.has(id) || this.ahead.has(chunk.cx, chunk.cy)) return false;
+        this.madeElsewhere.add(id);
         this.ahead.keep(chunk);
         return true;
     }
@@ -277,12 +326,12 @@ export class ChunkStreamer<D extends ChunkData = ChunkData> implements ChunkSour
     }
 
     isLoaded(cx : number, cy : number) : boolean {
-        return this.chunksValue.has(chunkKey(cx, cy));
+        return this.chunksValue.has(chunkId(cx, cy));
     }
 
     /** Whether a chunk's been asked of another instance of the game and isn't here yet. */
     isAsked(cx : number, cy : number) : boolean {
-        return this.asked.has(chunkKey(cx, cy));
+        return this.asked.has(chunkId(cx, cy));
     }
 
     /**
@@ -296,8 +345,8 @@ export class ChunkStreamer<D extends ChunkData = ChunkData> implements ChunkSour
         const range = this.aheadRange(margin);
         for (let cy = range.minCy; cy <= range.maxCy; cy++) {
             for (let cx = range.minCx; cx <= range.maxCx; cx++) {
-                const key = chunkKey(cx, cy);
-                if (this.chunksValue.has(key) || this.ahead.has(cx, cy) || (skipAsked && this.asked.has(key))) continue;
+                const id = chunkId(cx, cy);
+                if (this.chunksValue.has(id) || this.ahead.has(cx, cy) || (skipAsked && this.asked.has(id))) continue;
                 const spot = new ChunkSpot();
                 spot.cx = cx;
                 spot.cy = cy;
@@ -325,11 +374,11 @@ export class ChunkStreamer<D extends ChunkData = ChunkData> implements ChunkSour
         const ahead = this.ahead.take(cx, cy);
         if (ahead === null) {
             this.origins.madeAtLoad++;
-            return this.generate(this.seed, cx, cy);
+            return this.maker.make(this.seed, cx, cy);
         }
-        const key = chunkKey(cx, cy);
-        if (this.madeElsewhere.has(key)) {
-            this.madeElsewhere.delete(key);
+        const id = chunkId(cx, cy);
+        if (this.madeElsewhere.has(id)) {
+            this.madeElsewhere.delete(id);
             this.origins.madeElsewhere++;
         } else {
             this.origins.madeAhead++;
@@ -345,21 +394,23 @@ export class ChunkStreamer<D extends ChunkData = ChunkData> implements ChunkSour
         // Asked of another instance and still not here, or made there and let go: forgotten too, to be asked for again if wanted.
         const asked = valuesOf(this.asked);
         for (let i = 0; i < asked.length; i++) {
-            if (!isInRange(kept, asked[i].cx, asked[i].cy)) this.asked.delete(chunkKey(asked[i].cx, asked[i].cy));
+            if (!isInRange(kept, asked[i].cx, asked[i].cy)) this.asked.delete(chunkId(asked[i].cx, asked[i].cy));
         }
         const elsewhere = setValuesOf(this.madeElsewhere);
         for (let i = 0; i < elsewhere.length; i++) {
-            if (!this.ahead.hasKey(elsewhere[i])) this.madeElsewhere.delete(elsewhere[i]);
+            if (!this.ahead.hasId(elsewhere[i])) this.madeElsewhere.delete(elsewhere[i]);
         }
     }
 
     changed(cx : number, cy : number) : void {
-        if (this.chunksValue.has(chunkKey(cx, cy))) this.events.record(ChunkEvent.CHANGED, cx, cy);
+        if (this.chunksValue.has(chunkId(cx, cy))) this.events.record(ChunkEvent.CHANGED, cx, cy);
     }
 
     update(focus : IVector, halfWidth : number, halfHeight : number) : void {
         this.retarget(focus, halfWidth, halfHeight);
-        this.generateMissingChunks(CHUNKS_GENERATED_PER_UPDATE);
+        const loadsAll = this.loadsAllAtNextUpdate;
+        this.loadsAllAtNextUpdate = false;
+        this.generateMissingChunks(loadsAll ? Infinity : this.loadsPerUpdate);
     }
 
     loadAround(focus : IVector, halfWidth : number, halfHeight : number) : void {
@@ -368,14 +419,14 @@ export class ChunkStreamer<D extends ChunkData = ChunkData> implements ChunkSour
     }
 
     private retarget(focus : IVector, halfWidth : number, halfHeight : number) : void {
-        const kept = rangeAround(focus, halfWidth, halfHeight, UNLOAD_MARGIN_CHUNKS);
+        const kept = rangeAroundInto(this.keptRange, focus, halfWidth, halfHeight, UNLOAD_MARGIN_CHUNKS);
         const chunkList = this.chunkList;
         for (let i = chunkList.length - 1; i >= 0; i--) {
             if (!isInRange(kept, chunkList[i].cx, chunkList[i].cy)) {
                 this.unload(chunkList[i]);
             }
         }
-        this.wanted = rangeAround(focus, halfWidth, halfHeight, LOAD_MARGIN_CHUNKS);
+        this.wanted = rangeAroundInto(this.wantedRange, focus, halfWidth, halfHeight, LOAD_MARGIN_CHUNKS);
         this.wantedCx = chunkIndexOf(focus.x);
         this.wantedCy = chunkIndexOf(focus.y);
         // Where it's heading, for the chunks made ahead: nothing the chunks loaded depend on.
@@ -403,11 +454,13 @@ export class ChunkStreamer<D extends ChunkData = ChunkData> implements ChunkSour
         const wanted = this.wanted;
         if (wanted === null) return;
 
-        const missing : Missing[] = [];
+        const missing = this.missing, spare = this.spareMissing;
+        for (let i = 0; i < missing.length; i++) spare.push(missing[i]);
+        missing.length = 0;
         for (let cy = wanted.minCy; cy <= wanted.maxCy; cy++) {
             for (let cx = wanted.minCx; cx <= wanted.maxCx; cx++) {
-                if (!this.chunksValue.has(chunkKey(cx, cy))) {
-                    const chunk = new Missing();
+                if (!this.chunksValue.has(chunkId(cx, cy))) {
+                    const chunk = spare.length > 0 ? spare.pop()! : new Missing();
                     chunk.cx = cx;
                     chunk.cy = cy;
                     chunk.distance = Math.hypot(cx - this.wantedCx, cy - this.wantedCy);
@@ -415,7 +468,7 @@ export class ChunkStreamer<D extends ChunkData = ChunkData> implements ChunkSour
                 }
             }
         }
-        sortStably(missing, nearerFirst);
+        this.missingSorter.sort(missing, nearerFirst);
 
         const count = Math.min(missing.length, limit);
         for (let i = 0; i < count; i++) {
@@ -424,11 +477,10 @@ export class ChunkStreamer<D extends ChunkData = ChunkData> implements ChunkSour
     }
 
     private load(data : D) : void {
-        const key = chunkKey(data.cx, data.cy);
         const chunk = data;
-        chunk.key = key;
+        chunk.key = chunkKey(data.cx, data.cy);
         chunk.listIndex = this.chunkList.length;
-        this.chunksValue.set(key, chunk);
+        this.chunksValue.set(chunkId(data.cx, data.cy), chunk);
         this.chunkList.push(chunk);
         this.versionValue++;
         this.events.record(ChunkEvent.LOADED, chunk.cx, chunk.cy);
@@ -436,11 +488,12 @@ export class ChunkStreamer<D extends ChunkData = ChunkData> implements ChunkSour
     }
 
     private unload(chunk : D) : void {
-        this.chunksValue.delete(chunk.key);
+        this.chunksValue.delete(chunkId(chunk.cx, chunk.cy));
         this.removeFromChunkList(chunk);
         this.versionValue++;
         this.events.record(ChunkEvent.UNLOADED, chunk.cx, chunk.cy);
         this.unloaded.emit(chunk);
+        this.maker.recycle(chunk);
     }
 
     private removeFromChunkList(chunk : D) : void {

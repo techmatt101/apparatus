@@ -1,4 +1,4 @@
-import { chunkKey } from '../../contract/world/constants';
+import { chunkId, chunkKey } from '../../contract/world/constants';
 import { ChunkData } from '../../contract/world/chunk';
 import { Signal } from '../util/Signal';
 
@@ -17,7 +17,7 @@ export class ChunkSpot {
  * or to the streamer, so long as it's what generating that chunk from the seed gives.
  */
 export class ChunksAhead<D extends ChunkData> {
-    private readonly byKey : Map<string, D> = new Map<string, D>();
+    private readonly byKey : Map<i32, D> = new Map<i32, D>();
     private readonly list : D[] = [];
     /** A chunk was kept: whoever works things out from a chunk as it loads may work them out for it now, ahead, so long as what they work out is the same whenever they do. */
     readonly kept : Signal<D> = new Signal<D>();
@@ -27,7 +27,7 @@ export class ChunksAhead<D extends ChunkData> {
     }
 
     has(cx : number, cy : number) : boolean {
-        return this.byKey.has(chunkKey(cx, cy));
+        return this.byKey.has(chunkId(cx, cy));
     }
 
     /** The chunk kept at this place in the list (oldest first), for 0 <= i < count. */
@@ -35,27 +35,28 @@ export class ChunksAhead<D extends ChunkData> {
         return this.list[i];
     }
 
-    hasKey(key : string) : boolean {
-        return this.byKey.has(key);
+    /** Whether a chunk is kept for this place, by its `chunkId`. */
+    hasId(id : i32) : boolean {
+        return this.byKey.has(id);
     }
 
     /** Keeps a chunk made ahead, for its place. */
     keep(chunk : D) : void {
-        const key = chunkKey(chunk.cx, chunk.cy);
-        if (this.byKey.has(key)) return;
+        const id = chunkId(chunk.cx, chunk.cy);
+        if (this.byKey.has(id)) return;
         // Its key, as loading it will write it: the very value, so whatever's worked out from it ahead is as it would be.
-        chunk.key = key;
-        this.byKey.set(key, chunk);
+        chunk.key = chunkKey(chunk.cx, chunk.cy);
+        this.byKey.set(id, chunk);
         this.list.push(chunk);
         this.kept.emit(chunk);
     }
 
     /** The chunk made ahead for (cx, cy), taken (no longer kept), or null if none was. */
     take(cx : number, cy : number) : D | null {
-        const key = chunkKey(cx, cy);
-        if (!this.byKey.has(key)) return null;
-        const chunk = this.byKey.get(key)!;
-        this.byKey.delete(key);
+        const id = chunkId(cx, cy);
+        if (!this.byKey.has(id)) return null;
+        const chunk = this.byKey.get(id)!;
+        this.byKey.delete(id);
         this.list.splice(this.list.indexOf(chunk), 1);
         return chunk;
     }
@@ -66,7 +67,7 @@ export class ChunksAhead<D extends ChunkData> {
         for (let i = list.length - 1; i >= 0; i--) {
             const chunk = list[i];
             if (chunk.cx >= minCx && chunk.cx <= maxCx && chunk.cy >= minCy && chunk.cy <= maxCy) continue;
-            this.byKey.delete(chunkKey(chunk.cx, chunk.cy));
+            this.byKey.delete(chunkId(chunk.cx, chunk.cy));
             list.splice(i, 1);
         }
     }

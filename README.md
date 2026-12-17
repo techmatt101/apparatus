@@ -153,6 +153,12 @@ its own. Cake Adventure (`shauni/src/cake`) is the full example; the paths below
   or stops listening as it hears). The tile map's `chunksNear`, `openFloorNearInto` and `randomOpenFloorNearInto`
   write into lists and vectors kept by the map or the caller; `openFloorNear` and `randomOpenFloorNear` still hand back
   new ones, for what isn't on the step's path.
+- **Streaming chunks.** `new ChunkStreamer(seed, generate, options?)`: a `ChunkStreamerOptions` says how many chunks
+  an `update` loads (`loadsPerUpdate`, 1 unless said), whether its first `update` loads all round the focus at once
+  (`loadsAllAtFirstUpdate`), and what makes the chunks (`maker`, a `ChunkMaker` whose `recycle` is handed each chunk
+  once it has unloaded and been heard going, for a game that pools them). The engine keys its chunks by
+  `chunkId(cx, cy)`, a number; `chunk.key` is still `chunkKey`'s `"cx,cy"`, the text saves and hashes keep (a door's
+  saved key, a pickup's, a game's own).
 - **Workers.** The game owns each worker's entry file, a thin file that loads the prelude first, then what it needs,
   then calls the engine: its chunk worker is `runMakerWorker(instantiate)` (`runtime/makerWorker.ts`) with its own
   `virtual:<game>-wasm` (`app/wasm/makerWorker.ts`); its paint worker loads every art module, then
