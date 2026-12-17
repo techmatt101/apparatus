@@ -64,6 +64,8 @@ export class Door extends Component {
      * opens it.
      */
     isHidden : boolean = false;
+    /** Whether someone using it (its Interactable) shuts it again when it's open, as `toggle` does, rather than only opening it. */
+    togglesWhenUsed : boolean = false;
 
     private material : Material;
     private tileMap : TileWriter;

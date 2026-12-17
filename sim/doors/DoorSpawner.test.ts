@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Listener } from '../util/Signal';
-import { DoorSpawner } from './DoorSpawner';
+import { DoorSpawner, DoorSpawnerOptions } from './DoorSpawner';
+import { PLAIN_DOORS } from './DoorFactory';
+import { Entity as Body } from '../core/Entity';
+import { Box } from '../geometry/Box';
+import { Point } from '../geometry/Point';
 import type { Entity } from '../core/Entity';
 import { levelOn } from '../testing/levelFixtures';
 import { FakeChunkSource } from '../../mapgen/sim/testing/chunkFixtures';
@@ -95,6 +99,31 @@ describe('DoorSpawner', () => {
         const door = activeDoors(level.getEntities())[0];
         spawner.forEachDoorNear(door.pos, 10, new Gathers(near));
         expect(near).toEqual([door]);
+    });
+    it('has a door used toggle and put whoever shuts it out of the doorway, when told to, and only open otherwise', () => {
+        const chunks = new FakeChunkSource();
+        const { level } = levelOn(chunks);
+        const options = new DoorSpawnerOptions();
+        options.togglesWhenUsed = true;
+        options.pushesCloserOut = true;
+        new DoorSpawner(level, [], PLAIN_DOORS, options);
+        chunks.load(chunkWithDoor(0));
+        const door = activeDoors(level.getEntities())[0];
+        const user = new Body('Test', new Point(door.pos.x, door.pos.y + 4, 0), new Box(20, 20));
+        door.components.interactable!.used.emit(user);
+        expect(door.components.door!.isOpen).toBe(true);
+        door.components.interactable!.used.emit(user);
+        expect(door.components.door!.isOpen).toBe(false);
+        expect(user.pos.y).toBeGreaterThan(door.pos.y + door.geometry.height / 2 + 10);
+
+        const plainChunks = new FakeChunkSource();
+        const plain = levelOn(plainChunks);
+        new DoorSpawner(plain.level);
+        plainChunks.load(chunkWithDoor(0));
+        const plainDoor = activeDoors(plain.level.getEntities())[0];
+        plainDoor.components.interactable!.used.emit(user);
+        plainDoor.components.interactable!.used.emit(user);
+        expect(plainDoor.components.door!.isOpen).toBe(true);
     });
 });
 

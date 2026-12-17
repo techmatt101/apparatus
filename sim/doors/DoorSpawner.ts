@@ -9,6 +9,14 @@ import { distanceToBox } from '../geometry/overlap';
 import { IVector } from '../../contract/world/IVector';
 import { ChunkData, ChunkDoor } from '../../contract/world/chunk';
 
+/** How a DoorSpawner's doors act, as they always have unless a game says otherwise. */
+export class DoorSpawnerOptions {
+    /** Someone using a door shuts it again when it's open (Door.togglesWhenUsed). */
+    togglesWhenUsed : boolean = false;
+    /** Shutting a door puts whoever shuts it just clear of the doorway first (Door.pushesOutOf). */
+    pushesCloserOut : boolean = false;
+}
+
 /** Hangs a door in every doorway of the chunks loaded, from a pool, styled as the game says (see DoorStyle). */
 export class DoorSpawner<D extends ChunkData = ChunkData> {
     /** Announces a door swinging open, or shut again, once it's remembered as such. */
@@ -20,6 +28,7 @@ export class DoorSpawner<D extends ChunkData = ChunkData> {
 
     private pool! : Pool<Entity>;
     private style : DoorStyle;
+    readonly options : DoorSpawnerOptions;
     /** Each chunk's doors, by its chunkId. */
     private doorsByChunk : Map<i32, Entity[]> = new Map<i32, Entity[]>();
     /** The keys of doorsByChunk, in the order the map keeps them. */
@@ -38,10 +47,12 @@ export class DoorSpawner<D extends ChunkData = ChunkData> {
 
     /**
      * `openDoors` are the doors to hang open from the start (see the getter), as a saved game left them.
-     * `style` says how each doorway's door looks and acts (plain, undrawn doors without one).
+     * `style` says how each doorway's door looks and acts (plain, undrawn doors without one), and `options` how every
+     * door acts when it's used and shut.
      */
-    constructor(level : TopDownLevel<D>, openDoors : string[] = [], style : DoorStyle = PLAIN_DOORS) {
+    constructor(level : TopDownLevel<D>, openDoors : string[] = [], style : DoorStyle = PLAIN_DOORS, options : DoorSpawnerOptions | null = null) {
         this.style = style;
+        this.options = options !== null ? options : new DoorSpawnerOptions();
         for (let j = 0; j < openDoors.length; j++) {
             this.rememberOpen(openDoors[j]);
         }
@@ -179,6 +190,9 @@ class DoorMaker<D extends ChunkData> extends PoolFactory<Entity> {
     create() : Entity {
         const door = spawnDoor(this.level.getTileMap());
         const control = door.components.door!;
+        const options = this.spawner.options;
+        control.togglesWhenUsed = options.togglesWhenUsed;
+        if (options.pushesCloserOut) control.pushesOutOf(door.geometry);
         control.toggled.on(new DoorSwung<D>(this.spawner, door));
         control.rattled.on(new DoorSays(this.spawner.rattled, door));
         control.knocked.on(new DoorSays(this.spawner.knocked, door));

@@ -45,7 +45,7 @@ export const PLAIN_DOORS : DoorStyle = new PlainDoors();
 /** The `type` of every door's entity. */
 export const DOOR_TYPE = 'Door';
 
-/** Opens a door when someone uses it. */
+/** Opens a door when someone uses it, or toggles it for a door that toggles when used (see Door.togglesWhenUsed). */
 class OpensWhenUsed extends Listener<Entity> {
     private readonly door : Door;
 
@@ -55,7 +55,11 @@ class OpensWhenUsed extends Listener<Entity> {
     }
 
     hear(by : Entity) : void {
-        this.door.open();
+        if (this.door.togglesWhenUsed) {
+            this.door.toggle(by);
+        } else {
+            this.door.open();
+        }
     }
 }
 

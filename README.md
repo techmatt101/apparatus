@@ -165,7 +165,8 @@ its own. Cake Adventure (`shauni/src/cake`) is the full example; the paths below
   per kind of thing: `spawnCount`, `fit`, `remember`, and `skips` if some spawns stay empty; `listen(chunks)` starts it.
 - **Options on kernel pieces.** `Movement.normalises`: any push is full speed (half a stick moves as fast as a whole
   one) and `direction` is left as set. `Door.pushesOutOf(doorway)`: shutting a door (`close(closer)`, `toggle(user)`)
-  puts whoever shuts it just clear of the doorway first.
+  puts whoever shuts it just clear of the doorway first. A `DoorSpawnerOptions` has every door of a spawner
+  toggle when used (`togglesWhenUsed`) and push its closer out (`pushesCloserOut`).
 - **Combat** (`combat/sim/`): `Health` (it dies once, `died`, until `set` revives it), `Damage` (a value and a
   cooldown) and `DamageCollisionBehaviour` (hurting by touch: the game gives each kind of hurt a number of its own in
   the bodies' `CollisionBehaviourList`, dominant on the hurter, passive on the hurt). Its components go in the game's
