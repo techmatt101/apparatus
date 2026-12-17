@@ -96,7 +96,7 @@ export function runPaintWorker(options : PaintWorkerOptions) : void {
     /** The pictures a message moves across rather than copies. */
     function movedOf(message : FromPainterMessage) : Transferable[] {
         if (message.kind === FromPainter.PAINTED) return message.planes === null ? [message.sheet as ImageBitmap] : [message.sheet as ImageBitmap, message.planes as ImageBitmap];
-        if (message.kind === FromPainter.PICTURE) return [message.picture as ImageBitmap];
+        if (message.kind === FromPainter.PICTURE) return message.plane === undefined || message.plane === null ? [message.picture as ImageBitmap] : [message.picture as ImageBitmap, message.plane as ImageBitmap];
         return [];
     }
 

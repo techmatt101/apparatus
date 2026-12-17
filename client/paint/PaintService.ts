@@ -8,7 +8,7 @@ import { releaseCanvas } from '../render/canvas2d';
 import { type PaintJob, PaintQueue } from './PaintQueue';
 import { type PieceJob, startPiecework } from './piecework';
 import type { PictureStore } from './PictureStore';
-import { FromPainter, type FromPainterMessage, type PaintMessage, type SheetImage, ToPainter, type ToPainterMessage } from './paintMessages';
+import { FromPainter, type FromPainterMessage, type PaintMessage, type PictureMessage, type SheetImage, ToPainter, type ToPainterMessage } from './paintMessages';
 
 /** What the paint service needs of where it runs (the paint worker's script hands it the worker's own). */
 export interface PaintServiceSetup {
@@ -411,8 +411,11 @@ class PiecesJob implements PaintJob {
         const picture = job.picture!;
         const width = picture.width, height = picture.height;
         const image = setup.toImage(picture, true);
+        const plane = job.plane ?? null;
+        const message : PictureMessage = { kind: FromPainter.PICTURE, id: this.id, picture: image, width, height, ms: this.#ms, slices: this.#slices, longestSliceMs: this.#longest };
+        if (plane !== null) message.plane = setup.toImage(plane, true);
         job.release();
-        setup.post({ kind: FromPainter.PICTURE, id: this.id, picture: image, width, height, ms: this.#ms, slices: this.#slices, longestSliceMs: this.#longest });
+        setup.post(message);
         return true;
     }
 

@@ -179,6 +179,9 @@ its own. Cake Adventure (`shauni/src/cake`) is the full example; the paths below
   (a sprite reference and how long each shows, looping or played once) on the entity's Material; the game's slots
   implement `AnimationSlots`. Time loops through `remainderOf` (`contract/math/remainder.ts`), JavaScript's `%` to
   the bit in both builds.
+- **Lit floors** (`client/chunks/`): a piecework job may paint a companion `plane` (normals) beside its picture; it
+  comes back as the `FloorAnswer`'s `plane`, and such a floor is held whole as it comes, its plane copied in beside it
+  (`DrawExecutor.hold`), so the lit look shades it by its normals. A floor with no plane streams as before.
 - **The gamepad** (`client/input/GamepadController.ts`): the first pad's left stick added to the frame's stick, its
   right stick as the aim (`AimSource.GAMEPAD`, a quarter of the view's shorter side round the player), and its buttons
   as the actions bound to `Button0`, `Button1`...; a dead zone of 0.3 unless said.

@@ -269,7 +269,7 @@ export class GameShell<F extends FrameCore, H extends ShellHost<I, F>, I extends
             // The chunks' floor pictures, painted by the source from how the host says each looks and held on the GPU only for
             // the chunks near the screen. Nothing is painted here: the curtain covers the game while what's on screen waits for them.
             const bitmaps = this.#bitmaps = new ChunkBitmaps(floors.looks(host), floors.source,
-                { hold: (picture, free) => executor.hold(picture, free), holdInParts: (picture, free) => executor.holdInParts(picture, free), letGo: (held : HeldPicture) => executor.letGo(held) },
+                { hold: (picture, free, plane) => executor.hold(picture, free, plane ?? null), holdInParts: (picture, free) => executor.holdInParts(picture, free), letGo: (held : HeldPicture) => executor.letGo(held) },
                 { counts: this.hitches.floors, onGone: (error) => floors.onGone(error) });
             if (floors.curtainUnder !== null) {
                 this.#curtain = new Curtain(this.hitches.curtain);

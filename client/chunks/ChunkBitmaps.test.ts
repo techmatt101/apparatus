@@ -78,11 +78,12 @@ class StandInSource implements FloorSource<StandInLook> {
     }
 
     /** Answers the ask for this chunk with a picture (or a failure). */
-    answer(cx : number, cy : number, picture : Picture | null = new Picture(`${cx},${cy}`)) : Picture | null {
+    answer(cx : number, cy : number, picture : Picture | null = new Picture(`${cx},${cy}`), plane : Picture | null = null) : Picture | null {
         const id = this.idOf(cx, cy);
         const ask = this.asks.get(id)!;
         this.asks.delete(id);
-        ask.answered({ picture: picture as unknown as HeldSource, ms: 7, error: picture === null ? 'it broke' : null });
+        const answer : FloorAnswer = { picture: picture as unknown as HeldSource, ms: 7, error: picture === null ? 'it broke' : null };
+        ask.answered(plane === null ? answer : { ...answer, plane: plane as unknown as HeldSource });
         return picture;
     }
 }
@@ -92,11 +93,13 @@ function handOff() {
     const held = new Map<HeldPicture, string>();
     const lettingGo : string[] = [];
     const strips : string[] = [];
+    const planes = new Map<HeldPicture, string>();
     return {
-        held, lettingGo, strips,
-        hold(picture : HeldSource, free : () => void) : HeldPicture {
+        held, lettingGo, strips, planes,
+        hold(picture : HeldSource, free : () => void, plane? : HeldSource | null) : HeldPicture {
             const made = new HeldPicture(picture.width, picture.height);
             held.set(made, (picture as unknown as Picture).name);
+            if (plane !== undefined && plane !== null) planes.set(made, (plane as unknown as Picture).name);
             free();
             return made;
         },
@@ -203,6 +206,30 @@ describe('the floors near the screen', () => {
         pictures.keepNear(viewAt(2.5 * CHUNK_SIZE), 1);
         expect(drawn('3,0')).toBe('3,0');
         expect(gpu.strips).toEqual(['0,0', '0,0']);
+    });
+
+    it('holds a floor with a companion plane whole as it comes, in view or not, its plane beside it and both closed once copied', () => {
+        const { source, gpu, pictures, loadRow, drawn } = floors();
+        loadRow(4);
+        pictures.keepNear(viewAt(1.25 * CHUNK_SIZE), 0);
+        const plane = new Picture('0,0 normals');
+        const picture = source.answer(0, 0, new Picture('0,0'), plane)!;
+        expect(drawn('0,0')).toBe('0,0');
+        expect(gpu.planes.get(pictures.at('0,0')!.held!)).toBe('0,0 normals');
+        expect(gpu.strips).toEqual([]);
+        expect([picture.isClosed, plane.isClosed]).toEqual([true, true]);
+    });
+
+    it('closes the plane of a floor that comes once no longer wanted', () => {
+        const { source, pictures, load, event } = floors();
+        load(0, 0);
+        pictures.keepNear(viewAt(0), 0);
+        const id = source.idOf(0, 0);
+        const ask = source.asks.get(id)!;
+        event(ChunkEvent.UNLOADED, 0, 0);
+        const picture = new Picture('0,0'), plane = new Picture('0,0 normals');
+        ask.answered({ picture: picture as unknown as HeldSource, plane: plane as unknown as HeldSource, ms: 7, error: null });
+        expect([picture.isClosed, plane.isClosed]).toEqual([true, true]);
     });
 
     it('lets go of a floor only once its chunk is beyond the margin and the slack, so walking to and fro asks for nothing again', () => {

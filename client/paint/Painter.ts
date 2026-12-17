@@ -28,6 +28,8 @@ export interface PiecesAnswer {
     readonly id : number;
     /** The picture, `width` by `height` pixels: a worker's picture moved across, or a canvas of the pool painted here (hand it back with `releaseCanvas`); null if it failed. */
     readonly picture : SheetImage | null;
+    /** Its companion plane (normals), the same size, if the piecework paints one; else null. */
+    readonly plane : SheetImage | null;
     readonly width : number;
     readonly height : number;
     /** How long painting it took where it was painted, all its slices together (ms), how many slices, and the longest. */
@@ -46,7 +48,7 @@ export type ImageAnswered = (png : Blob | null, error : string | null) => void;
 
 /** A failed answer to the piecework asked for as `id`. */
 export function failedPieces(id : number, error : string) : PiecesAnswer {
-    return { id, picture: null, width: 0, height: 0, ms: 0, slices: 0, longestSliceMs: 0, error };
+    return { id, picture: null, plane: null, width: 0, height: 0, ms: 0, slices: 0, longestSliceMs: 0, error };
 }
 
 /**

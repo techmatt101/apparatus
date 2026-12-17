@@ -130,6 +130,8 @@ export interface PictureMessage {
     id : number;
     /** The piecework's picture, `width` by `height` pixels, moved across. */
     picture : SheetImage;
+    /** Its companion plane, the same size, moved across; null if it has none. */
+    plane? : SheetImage | null;
     width : number;
     height : number;
     /** How long painting it took in the worker, all its slices together (ms), how many slices, and the longest. */

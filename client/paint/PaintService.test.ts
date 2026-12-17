@@ -67,6 +67,18 @@ registerPiecework('test-service-pieces', (data) => {
     };
 });
 
+/** Piecework of one piece with a companion plane (normals) painted beside its picture. */
+registerPiecework('test-service-planed', () => {
+    let isDone = false;
+    return {
+        get isDone() { return isDone; },
+        picture: { width: 4, height: 3, name: 'colour' } as unknown as HTMLCanvasElement,
+        plane: { width: 4, height: 3, name: 'normals' } as unknown as HTMLCanvasElement,
+        paintNext: () => !(isDone = true),
+        release: () => released++,
+    };
+});
+
 art('test-service-dot', (size : number) => sprite(`test-service-dot-${size}`, size, size, 0, paintNothing));
 const dot = (size : number) => pictureRequest('test-service-dot', [size]);
 
@@ -142,6 +154,13 @@ describe('the paint service (the paint worker, all but its script)', () => {
         expect(piecesPainted).toEqual(['3:0', '3:1', '3:2']);
         expect(posted).toEqual([{ kind: FromPainter.PICTURE, id: 1, picture: { width: 4, height: 3 }, width: 4, height: 3, ms: 30, slices: 3, longestSliceMs: 10 }]);
         expect(released).toBe(1);
+    });
+
+    it("sends a piecework's companion plane back beside its picture", () => {
+        const { painter, posted, runAll } = service();
+        painter.hear({ kind: ToPainter.PIECES, id: 1, work: { art: 'test-service-planed', data: null }, priority: 1 });
+        runAll();
+        expect(posted).toEqual([{ kind: FromPainter.PICTURE, id: 1, picture: { width: 4, height: 3, name: 'colour' }, plane: { width: 4, height: 3, name: 'normals' }, width: 4, height: 3, ms: 10, slices: 1, longestSliceMs: 10 }]);
     });
 
     it('answers a more urgent request between the slices of a floor', () => {

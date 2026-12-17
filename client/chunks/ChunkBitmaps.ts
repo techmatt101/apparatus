@@ -42,7 +42,7 @@ export interface PictureHandOff {
      * Takes a picture's pixels: what draws it from then on. Its pixels may still be read after this returns, so the
      * hand-off says when they have been, by calling `free` (at once or later, once).
      */
-    hold(picture : HeldSource, free : () => void) : HeldPicture;
+    hold(picture : HeldSource, free : () => void, plane? : HeldSource | null) : HeldPicture;
     /** As `hold`, a strip at a time (see HeldInParts), so the copy is spread over the gaps between frames. Where there's none, every picture is held whole. */
     holdInParts? (picture : HeldSource, free : () => void) : HeldInParts;
     /** Lets go of what was made of a picture no longer drawn. */
@@ -425,9 +425,11 @@ export class ChunkBitmaps<L> {
         target.isAnswered = true;
         target.id = -1;
         const picture = answer.picture;
+        const plane = answer.plane ?? null;
         if (this.#asked.get(target.key) !== target) {
             // No longer wanted (a source that answers whatever is cancelled).
             if (picture !== null) letPictureGo(picture);
+            if (plane !== null) letPictureGo(plane);
             return;
         }
         if (picture === null) {
@@ -447,12 +449,17 @@ export class ChunkBitmaps<L> {
         const chunk = this.#chunks.get(target.key);
         const pose = this.#pose;
         const inView = chunk === undefined || pose === null || isInView(pose, chunk.cx, chunk.cy);
-        if (target.why !== FloorFor.REPAINT && !inView && this.#handOff.holdInParts !== undefined) {
+        if (plane === null && target.why !== FloorFor.REPAINT && !inView && this.#handOff.holdInParts !== undefined) {
             // Round the view: copied a strip at a time between frames (or at once, if its chunk comes into view first).
             target.picture = picture;
             return;
         }
-        target.held = this.#handOff.hold(picture, () => letPictureGo(picture));
+        // A floor with a plane (normals) is held whole as it comes, its plane copied in beside it.
+        target.held = plane === null ? this.#handOff.hold(picture, () => letPictureGo(picture))
+            : this.#handOff.hold(picture, () => {
+                letPictureGo(picture);
+                letPictureGo(plane);
+            }, plane);
         // A secret room's waits for whoever drew the change to ask again; the rest are placed now.
         if (target.why !== FloorFor.REPAINT) this.#place(target);
     }

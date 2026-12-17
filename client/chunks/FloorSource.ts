@@ -5,6 +5,8 @@ import type { HeldSource } from '../render/draw/HeldPicture';
 export interface FloorAnswer {
     /** A picture moved across from the paint worker, or a canvas painted here by a `LocalPainter` (tests, dev pages); null if it failed. */
     readonly picture : HeldSource | null;
+    /** Its companion plane (normals), the same size, for a game whose floors are lit by their normals; none if not given. */
+    readonly plane? : HeldSource | null;
     /** How long painting it took where it was painted (ms). */
     readonly ms : number;
     readonly error : string | null;

@@ -42,16 +42,18 @@ export class LocalPainter implements Painter {
         const id = this.#nextId++;
         const began = performance.now();
         let picture : HTMLCanvasElement;
+        let plane : HTMLCanvasElement | null;
         try {
             const job = startPiecework(work);
             while (!job.isDone) job.paintNext();
             picture = job.picture!;
+            plane = job.plane ?? null;
         } catch (error) {
             answered(failedPieces(id, error instanceof Error ? error.message : String(error)));
             return id;
         }
         const ms = performance.now() - began;
-        answered({ id, picture, width: picture.width, height: picture.height, ms, slices: 1, longestSliceMs: ms, error: null });
+        answered({ id, picture, plane, width: picture.width, height: picture.height, ms, slices: 1, longestSliceMs: ms, error: null });
         return id;
     }
 

@@ -8,6 +8,8 @@ export interface PieceJob {
     readonly isDone : boolean;
     /** The picture being painted: whole once `isDone`. Null until the first piece has been painted. */
     readonly picture : HTMLCanvasElement | null;
+    /** Its companion plane (normals), the same size as its picture, if it has one: sent back beside it once done. */
+    readonly plane? : HTMLCanvasElement | null;
     /** Paints the next piece; false once there's nothing more to paint. */
     paintNext() : boolean;
     /** Has the browser paint the piece just painted now (see `settle` in canvas2d), so a piece's time is its own. */

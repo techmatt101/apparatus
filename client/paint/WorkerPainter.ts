@@ -1,5 +1,5 @@
 import type { PictureRequest } from './PictureRequest';
-import { FromPainter, type FromPainterMessage, type PaintedMessage, type PieceworkAsk, type SheetImage, ToPainter, type ToPainterMessage } from './paintMessages';
+import { FromPainter, type FromPainterMessage, type PaintedMessage, type PictureMessage, type PieceworkAsk, type SheetImage, ToPainter, type ToPainterMessage } from './paintMessages';
 import { failedAnswer, failedPieces, type ImageAnswered, type PaintAnswered, type Painter, type PiecesAnswered } from './Painter';
 
 /** What the painter needs of a worker: a `Worker`, or a stand-in for one in a test. */
@@ -127,7 +127,7 @@ export class WorkerPainter implements Painter {
     #heard(message : FromPainterMessage) {
         if (this.#isStopped || this.#error !== null) {
             if (message.kind === FromPainter.PAINTED) closeSheets(message);
-            if (message.kind === FromPainter.PICTURE) closeSheet(message.picture);
+            if (message.kind === FromPainter.PICTURE) closePicture(message);
             return;
         }
         switch (message.kind) {
@@ -149,12 +149,12 @@ export class WorkerPainter implements Painter {
             case FromPainter.PICTURE: {
                 const answered = this.#waitingPieces.get(message.id);
                 if (answered === undefined) {
-                    closeSheet(message.picture);
+                    closePicture(message);
                     break;
                 }
                 this.#waitingPieces.delete(message.id);
                 answered({
-                    id: message.id, picture: message.picture, width: message.width, height: message.height, ms: message.ms,
+                    id: message.id, picture: message.picture, plane: message.plane ?? null, width: message.width, height: message.height, ms: message.ms,
                     slices: message.slices, longestSliceMs: message.longestSliceMs, error: null,
                 });
                 break;
@@ -218,6 +218,12 @@ export interface Fill {
 function closeSheets(message : PaintedMessage) {
     closeSheet(message.sheet);
     if (message.planes !== null) closeSheet(message.planes);
+}
+
+/** Lets a piecework picture no one will use go, with its plane. */
+function closePicture(message : PictureMessage) {
+    closeSheet(message.picture);
+    if (message.plane !== undefined && message.plane !== null) closeSheet(message.plane);
 }
 
 /** Lets a sheet no one will use go (a worker's picture holds memory until it's closed). */
