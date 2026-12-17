@@ -22,7 +22,7 @@ Sources sit at the package root, because asc ignores `package.json`: the folders
 | `contract/` | Dialect records both sides share: `math/` (easing, the seeded random, in-view and hearing sums), `world/` (the world's measures, tiles, directions, chunk and door records, chunk events, rooms), `frame/` (the frame core, sprite lists and their numbers), `host/` (`SimHostCore`, the wire), `input/`, `effects/` |
 | `sim/` | The dialect core: `core/` (entities, components, systems, levels), `world/` (tile maps, chunk streaming and chunks made ahead, solid tiles, rays, paths), `view/` (the camera), `input/`, `doors/`, `geometry/`, `util/` (signals, claims, tunables, pools, timers, stable sorting...), `save/` (the save writer, and `saveJson.ts`, its host side), `game/` (`FeatureCore`, `EffectLog`, `ScreenTaps`), `host/` (`LocalHostCore`, the wasm `WireWriter`), `testing/` (closures for tests) |
 | `runtime/` | TypeScript that runs a game's wasm build on the page: `WasmHost` (its step, sprites read in place, garbage collected between frames, its chunk worker), `WireReader`, `ChunkWorker` and its messages, and `makerWorker.ts` (a chunk worker's loop, `runMakerWorker(instantiate)`) |
-| `client/` | TypeScript, WebGPU only, not the dialect: `render/` (the `Renderer`, the draw list in `render/draw/`, its WebGPU executor in `render/gpu/` with its shaders as `.wgsl.ts` modules, textures, the canvas pool, `TextPictures`, `GlyphSet`, `ArtSprite`, the sprite cache, `PictureGate`, `Painters<F>`), `paint/` (picture requests, the art registry, picture records, the paint service and `runPaintWorker`, the store, the supply, fonts in the worker), `chunks/` (floor streaming: `ChunkBitmaps<L>`, `FloorSource<L>`), `testing/` (the draw log a game's draw-list golden hashes, fake and logging canvases), `audio/` (`AudioMixer`, `MusicLayer`, `musicLoop`; a fake Web Audio for tests), `platform/` (`haptics`, `storedFlag`, `screenEdges`, `screenSize`), `input/` (keyboard and mouse, touch, the key map, filling a game's `InputTarget` by its own table of actions; test support with a `TestAction` table), `shell/` (`Curtain` and `CurtainLayer`, `LoadingScreen` with a game's words, `BetweenFrames`), `debug/` (`DebugOverlay<F>` over a game's `DebugLayers<F>`, `HitchMeter`), and `chunks/floorInView`. The game shell itself (`GameShell`, the game loop) is still to come |
+| `client/` | TypeScript, WebGPU only, not the dialect: `render/` (the `Renderer`, the draw list in `render/draw/`, its WebGPU executor in `render/gpu/` with its shaders as `.wgsl.ts` modules, textures, the canvas pool, `TextPictures`, `GlyphSet`, `ArtSprite`, the sprite cache, `PictureGate`, `Painters<F>`), `paint/` (picture requests, the art registry, picture records, the paint service and `runPaintWorker`, the store, the supply, fonts in the worker), `chunks/` (floor streaming: `ChunkBitmaps<L>`, `FloorSource<L>`), `testing/` (the draw log a game's draw-list golden hashes, fake and logging canvases), `audio/` (`AudioMixer`, `MusicLayer`, `musicLoop`; a fake Web Audio for tests), `platform/` (`haptics`, `storedFlag`, `screenEdges`, `screenSize`), `input/` (keyboard and mouse, touch, the key map, filling a game's `InputTarget` by its own table of actions; test support with a `TestAction` table), `shell/` (`GameShell`, the page round a game's host, and its `GameLoop`; `Curtain` and `CurtainLayer`, `LoadingScreen` with a game's words, `BetweenFrames`), `debug/` (`DebugOverlay<F>` over a game's `DebugLayers<F>`, `HitchMeter`), and `chunks/floorInView` |
 | modules | `particles/client/` (`ParticleSystem`), `mapgen/sim/` (generation kernels, `asciiChunks`, chunk fixtures), `nav/sim/` (`Route`, stuck watchers, sweeps, `SpotFinder`), `pickups/sim/`, `throwables/sim/` (`FlyingProps`), `characters/sim/` (`CharacterAnimator`, the character factory). More to come with the client |
 | `tools/` | `asc/` (the wasm build, `buildWasm`; `checkAsc`; `lib/engineMath.ts`, the Math every build uses), `vite/` (the Vite plugin), `lint/` (the import and dialect scanners, the layers check, the engine's layers table and its two oxlint plugins) |
 
@@ -91,6 +91,50 @@ It does as long as the game imports it by the one spelling, `apparatus/<path>`, 
   table can say which of the engine each folder may use.
 - The game owns its worker entry files and dev pages, each a thin file calling engine functions: its chunk worker is
   `runMakerWorker(instantiate)` with its own `virtual:<game>-wasm`.
+
+## Writing a game on the shell
+
+`client/shell/GameShell.ts` is the page round a game's host. It owns:
+
+- the canvas and the GPU, including a device lost for good (`onGpuGone`) or replaced (the floors repainted, every
+  sprite's picture asked for again, all behind the curtain);
+- the executor, the picture supply (every picture asked of the paint worker as it is first drawn) and the renderer;
+- the chunks' floor pictures and the curtain over the game while they're awaited;
+- the loop (`GameLoop`, steps in tenths of a second, at most one a frame), each frame's skeleton and the work between
+  frames (the host's own, floor copies, pictures the host says will be wanted);
+- the canvas fitted to the screen, the art painted at its resolution, a resize or the page hidden;
+- the debug view's canvas, and each frame's parts timed into a `HitchMeter`.
+
+The game keeps everything else: its host, its events, dialogs, HUD, menus, sound, saves, levels, title card and storage.
+The shell uses no storage of its own and assumes nothing of a game's view, saves or loading screen.
+
+1. `GameShell.open(canvas, options)` asks for the GPU (null where there's no WebGPU) and fits the canvas, so the game
+   can build its host for the screen (`shell.canvas.center`, `shell.zoom`). A game that sets fields of its own first
+   calls `GameShell.gpuFor(canvas)` and `new GameShell(canvas, gpu, options)`.
+2. `shell.attach(host, input)` takes the host (anything with `ShellHost`'s methods; `SimHostCore` has them all) and an
+   `InputHandler` over the game's input record (`ShellInput`: an `InputTarget` with `clearOneOffs`). It makes the
+   executor, the pictures, the renderer and the floors, and builds the first frame (`shell.frame`). The game then loads
+   its devices on the input, registers its drawings on `shell.renderer`, lays out its UI (`shell.fitUi()`) and shows
+   its debug view (`shell.showDebug(layers)`).
+3. `shell.loop.start()` plays; `shell.dispose()` takes it all down, so the next level can be built on the same canvas.
+
+The options say what is the game's:
+
+- `view` (`ShellView`): the screen the canvas fills, how sharply to paint, the zoom and the UI's scale for a canvas
+  size, and the game's own layout after each fit. A fixed 1200 by 650 canvas returns the same size every time.
+- `game` (`ShellGame`): the game's part of each frame, called in this order: `inputRead` (only on a frame that steps),
+  the step, `stepped`, the effects played back to `effects`, the floors told of the chunk events, `chunksTaken`, the
+  frame built (with the debug view's shapes if `withDebug`), `framed`, `update`, `beforePaint`, the paint, `painted`
+  (false: the game was taken down in the frame). `hidden` and `shown` come with the page.
+- `sprites` (how the art finds each sprite's picture, and the request for one), `painter`, `widen`, `grey` and
+  `budgets`: the picture pipeline's game-specific parts.
+- `floors` (optional): the floor's source, how each chunk looks, whether the host streams its chunks, what to do when
+  floors can't be painted, and the element the curtain goes under (null: no curtain).
+- `hitches` (optional): the meter each frame is timed into. The shell sets its `memory` line; a game adds its own
+  lines (`gpuLine`, `workerLine`) and counts (`chunksMade`, from `stepped`).
+
+A game draws with WebGPU passes of its own as drawings on the renderer, at the layers it chooses, before and after the
+sprites. The shell's tests (`client/shell/GameShell.test.ts`) run it with no GPU: a fake executor and a fake host.
 
 ## Before publishing
 
