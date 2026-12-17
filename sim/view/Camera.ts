@@ -32,6 +32,11 @@ export class Camera implements IUpdate {
     readonly screenCentre : Vector;
     readonly halfView : Vector;
     readonly view : ViewBounds = { left: 0, top: 0, right: 0, bottom: 0 };
+    /**
+     * Follows its target one whole 60 Hz step each `update`, whatever `dt` is, for a game whose view has
+     * always moved once a frame. Off by default: the follow keeps the same pace at any frame rate.
+     */
+    followsOncePerUpdate : boolean = false;
     /** How far the view is pulled back: 1 not at all, lower sees more. It eases towards #widenTarget. */
     private widenValue : number = 1;
     private widenTarget : number = 1;
@@ -128,7 +133,9 @@ export class Camera implements IUpdate {
             this.widenValue = widen;
         }
         const target = this.target;
-        if (target !== null) {
+        if (target !== null && this.followsOncePerUpdate) {
+            this.follow(target, 1);
+        } else if (target !== null) {
             // In 60 Hz steps, so it follows at the same pace whatever the frame rate: a 60 Hz frame is one
             // whole step, a 30 Hz frame two, a 120 Hz frame half of one.
             const steps = dt * FOLLOW_STEPS_PER_TICK;

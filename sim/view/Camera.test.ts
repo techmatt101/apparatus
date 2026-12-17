@@ -314,4 +314,14 @@ describe('Camera', () => {
         expect(camera.zoom).toBeCloseTo(1);
         expect(camera.widening).toBe(1);
     });
+
+    it('follows once per update whatever the dt when told to', () => {
+        const camera = cameraAt(0, 0);
+        camera.followsOncePerUpdate = true;
+        camera.setTarget(new Vector(100, 0));
+        camera.update(0.5);
+        expect(camera.pos.x).toBe(10);
+        camera.update(3);
+        expect(camera.pos.x).toBe(10 + 90 * 90 * 90 * 0.00001);
+    });
 });

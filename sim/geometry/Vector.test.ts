@@ -43,4 +43,11 @@ describe('Vector', () => {
         vector.reset();
         expect(vector).toMatchObject({ x: 0, y: 0 });
     });
+
+    it('measures the distance to another point by Math.hypot', () => {
+        const from = new Vector(0, 0);
+        const to = { x: 58.980224896173496, y: -97.53416582926668 };
+        expect(from.distanceTo(to)).toBe(Math.hypot(to.x, to.y));
+        expect(new Vector(1, 1).distanceTo({ x: 4, y: 5 })).toBe(5);
+    });
 });

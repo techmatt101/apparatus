@@ -135,4 +135,9 @@ export class Vector implements IVector, Movable {
     len() : number {
         return Math.sqrt(this.dot(this));
     }
+
+    /** How far it is to `other`, by `Math.hypot` (which can differ in the last place from `sub(...).len()`). */
+    distanceTo(other : IVector) : number {
+        return Math.hypot(other.x - this.x, other.y - this.y);
+    }
 }

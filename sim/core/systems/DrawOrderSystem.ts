@@ -20,12 +20,33 @@ export class DrawOrderSystem implements ISystem<Entity> {
     readonly entities : Entity[] = [];
     /** Sorts them every step with the one list kept for the merge, not a new one each time. */
     private readonly sorter : StableSorter<Entity> = new StableSorter<Entity>();
+    private readonly byLayerAsAdded : boolean;
+
+    /**
+     * `byLayerAsAdded`: kept in layer order as each entity is added, the ones added first first within a
+     * layer, and never sorted again (a layer changed after adding is not followed). Off by default: sorted
+     * every step by layer and then by height on the screen.
+     */
+    constructor(byLayerAsAdded : boolean = false) {
+        this.byLayerAsAdded = byLayerAsAdded;
+    }
 
     add(entity : Entity) : void {
-        if (entity.components.material !== null) this.entities.push(entity);
+        const material = entity.components.material;
+        if (material === null) return;
+        const entities = this.entities;
+        entities.push(entity);
+        if (!this.byLayerAsAdded) return;
+        const layer = material.zIndex;
+        let at = entities.length - 1;
+        while (at > 0 && entities[at - 1].components.material!.zIndex > layer) {
+            entities[at] = entities[at - 1];
+            at--;
+        }
+        entities[at] = entity;
     }
 
     update(dt : number) : void {
-        this.sorter.sort(this.entities, drawOrder);
+        if (!this.byLayerAsAdded) this.sorter.sort(this.entities, drawOrder);
     }
 }
