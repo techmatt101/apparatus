@@ -2,6 +2,7 @@ import type { CustomPayload } from '../draw/CustomPayload';
 import type { Picture } from '../draw/DrawList';
 import type { GpuFrameCounts } from './GpuExecutor';
 import { PictureSpot } from './Batcher';
+import type { LookLayouts } from './SpriteLook';
 
 /*
  * A step of the frame a module draws itself, with WebGPU as it likes: a draw list's `custom(kind, payload)`, played by what
@@ -16,9 +17,10 @@ import { PictureSpot } from './Batcher';
 export interface CustomPass {
     /**
      * Makes what it keeps on a device (pipelines, buffers, textures of its own): called when the executor is extended with it, and
-     * again with each new device after one is lost, when everything made on the old one is gone.
+     * again with each new device after one is lost, when everything made on the old one is gone. `layouts` are the executor's
+     * bind group layouts (`SpriteLook.ts`): a pipeline that binds what `CustomContext.pictureGroup` gives uses `layouts.picture`.
      */
-    setup(device : GPUDevice, format : GPUTextureFormat) : void;
+    setup(device : GPUDevice, format : GPUTextureFormat, layouts : LookLayouts) : void;
     /** Records the step on the frame's encoder. Called in the step's place, once a frame for each step said. */
     encode(encoder : GPUCommandEncoder, context : CustomContext) : void;
 }

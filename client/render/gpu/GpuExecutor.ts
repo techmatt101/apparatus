@@ -511,7 +511,7 @@ export class GpuExecutor implements DrawExecutor {
             const lost = this.#resources.sheetKeys;
             this.#resources.inFlight.flush();
             this.#resources = this.#made();
-            for (const extension of this.#extensions.values()) extension.setup(gpu.device, gpu.format);
+            for (const extension of this.#extensions.values()) extension.setup(gpu.device, gpu.format, this.#resources.lookLayouts);
             for (const look of this.#looks.values()) look.setup(gpu.device, this.#resources.lookLayouts);
             if (lost.length > 0) this.onPicturesLost?.(lost);
             this.onHeldLost?.();
@@ -540,7 +540,7 @@ export class GpuExecutor implements DrawExecutor {
     extend(kind : number, pass : CustomPass) {
         if (this.#extensions.has(kind)) throw new Error(`Custom steps of kind ${kind} are played already`);
         this.#extensions.set(kind, pass);
-        pass.setup(this.gpu.device, this.gpu.format);
+        pass.setup(this.gpu.device, this.gpu.format, this.#resources.lookLayouts);
     }
 
     #made() : Resources {

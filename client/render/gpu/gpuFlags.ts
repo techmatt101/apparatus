@@ -15,6 +15,7 @@ export enum BufferUse {
     COPY_DST = 0x08,
     VERTEX = 0x20,
     UNIFORM = 0x40,
+    STORAGE = 0x80,
 }
 
 export enum ShaderStage {
