@@ -2,6 +2,13 @@ import type { ListedPicture } from './ListedPicture';
 
 export type TextureSource = HTMLImageElement | HTMLCanvasElement;
 
+/**
+ * A picture's companion plane: numbers laid over it pixel for pixel (a normal map's directions), not a colour. Copied to the GPU
+ * as it is, straight (not premultiplied by its alpha) and with no colour conversion, and sampled to the pixel: an `ImageBitmap`
+ * made with `premultiplyAlpha: 'none'` and `colorSpaceConversion: 'none'` keeps every pixel as it was.
+ */
+export type PlaneSource = TextureSource | ImageBitmap;
+
 /** Makes a described texture's pixels, where pictures are painted (see `Texture.described`). */
 export type PixelMaker = () => TextureSource;
 
@@ -75,6 +82,11 @@ export class Texture {
      * on the page until its picture comes from the paint worker; whatever lays out round it draws nothing till then.
      */
     isSized = true;
+    /**
+     * Its companion plane (normals, `PlaneSource`), the same size as its picture, copied in beside it wherever it goes on the GPU and
+     * read by a look that asks for it (`SpriteLook`); null for none, which such a look reads as flat.
+     */
+    plane : PlaneSource | null = null;
     #img : TextureSource | null;
     #make : PixelMaker | null = null;
     #version = 0;

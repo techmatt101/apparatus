@@ -26,24 +26,22 @@ export class DataTexture {
 export class DataTextures {
     readonly #device : GPUDevice;
     readonly #layout : GPUBindGroupLayout;
-    readonly #pictureLayout : GPUBindGroupLayout;
+    /** The bind group binding a texture array's view as a picture (with a flat companion plane). */
+    readonly #asPicture : (view : GPUTextureView) => GPUBindGroup;
     #entries = new WeakMap<DataPicture, DataTexture>();
     readonly #live = new Set<DataTexture>();
     #uploaded = 0;
 
-    /** `layout` binds one texture as a mask, `pictureLayout` one as a picture (a texture array of one layer). */
-    constructor(device : GPUDevice, layout : GPUBindGroupLayout, pictureLayout : GPUBindGroupLayout) {
+    /** `layout` binds one texture as a mask, `asPicture` one as a picture (a texture array of one layer). */
+    constructor(device : GPUDevice, layout : GPUBindGroupLayout, asPicture : (view : GPUTextureView) => GPUBindGroup) {
         this.#device = device;
         this.#layout = layout;
-        this.#pictureLayout = pictureLayout;
+        this.#asPicture = asPicture;
     }
 
     /** The bind group binding a data picture's texture as a picture (a sprite's), made the first time it's asked for. */
     pictureGroup(data : DataTexture) : GPUBindGroup {
-        data.asPicture ??= this.#device.createBindGroup({
-            layout: this.#pictureLayout,
-            entries: [{ binding: 0, resource: data.texture.createView({ dimension: '2d-array' }) }],
-        });
+        data.asPicture ??= this.#asPicture(data.texture.createView({ dimension: '2d-array' }));
         return data.asPicture;
     }
 

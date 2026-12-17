@@ -61,7 +61,7 @@ export enum QuadKind {
  *
  * | Kind | Q0 | Q1 | C0 | C1 | C2 |
  * |---|---|---|---|---|---|
- * | SPRITE | its part of the texture (u0, v0, u1, v1) | grey, 1 if added, alpha, 1 if greyed by its mask | tint (straight) | its part of the mask (u0, v0, u1, v1) | 1 if its picture is straight (a data picture); the cosine and sine of its turn on the frame |
+ * | SPRITE | its part of the texture (u0, v0, u1, v1) | grey, 1 if added, alpha, 1 if greyed by its mask | tint (straight) | its part of the mask (u0, v0, u1, v1) | 1 if its picture is straight (a data picture); the cosine and sine of its turn on the frame; 1 if it has a companion plane |
  * | DISC | radius, fades, outline width | | fill | fade's rim | outline |
  * | ELLIPSE (turned by the matrix) | radius x, radius y, outline width | its outline's dash, gap, dash offset | fill | | outline |
  * | RING | radius, width, dash, gap | dash offset | line | | |
@@ -126,6 +126,8 @@ export const LINE_FLOATS = 6;
 /** Where a picture sits in the textures the GPU binds: a texture (the binding: an atlas, a texture of its own, a target), its layer, its part. */
 export class PictureSpot {
     binding : object | null = null;
+    /** Whether a companion plane (`Texture.plane`) was copied in with it, at the same place in its binding's planes. */
+    hasPlane = false;
     layer = 0;
     u0 = 0;
     v0 = 0;
@@ -534,6 +536,7 @@ export class Batcher {
         const at = this.#instance();
         batch.count++;
         this.#place(at, own, QuadKind.SPRITE, -width / 2, -height / 2, width / 2, height / 2);
+        this.instances[at + InstanceAt.C2 + 3] = spot.hasPlane ? 1 : 0;
         // Which way it's turned on the frame, all told (a look that turns what it reads with it: a normal map's normals).
         const across = Math.hypot(own.a, own.b);
         if (across > 0) {

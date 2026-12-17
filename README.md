@@ -166,6 +166,13 @@ its own. Cake Adventure (`shauni/src/cake`) is the full example; the paths below
   - *Target options.* `new DrawTarget(width, height, clear, { format: TargetFormat.HALF_FLOAT, stencil: true })`: a
     target in `rgba16float` (sums past 1) with an 8-bit stencil cleared each time it's begun. The executor's pipelines are
     made the first time they're needed for each (pipeline, blend, format, stencil); the canvas's at once, as before.
+  - *Companion planes.* `texture.plane` (`client/render/Texture.ts`, a `PlaneSource`: normals) is copied in beside its
+    picture at the same place, in the atlas (its own pages, made only once a picture has one), in a big picture's own
+    texture, and with a held picture (`executor.hold(picture, free, plane)`: a floor's normals). A plane is copied as it
+    is, not premultiplied and with no colour conversion; a look samples it as it likes (to the pixel, for normals).
+    Group 1 binds it beside the picture (binding 1); a picture with none binds a flat normal, and its instance says so
+    (`InstanceAt.C2` + 3 is 1 only for a picture with a plane). Planes come with textures made on the page; the paint
+    worker's sheets carry none (a 2D canvas keeps premultiplied pixels, which would change a plane where it's see-through).
 - **The shell** runs the page: see "Writing a game on the shell".
 - **Dev pages** are thin files too, each loading the prelude and the engine through one module graph and calling
   `runDrawGallery`, `runPainterGallery` (the game's poses, `client/poses/Pose.ts`) or `runPaintCheck`

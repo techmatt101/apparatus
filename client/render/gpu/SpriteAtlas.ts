@@ -1,5 +1,5 @@
 import { TextureUse } from './gpuFlags';
-import type { Texture, TextureSource } from '../Texture';
+import type { PlaneSource, Texture, TextureSource } from '../Texture';
 import type { HeldSource } from '../draw/HeldPicture';
 import type { PictureSpot } from './Batcher';
 import { PackedSpot, ShelfPacker } from './ShelfPacker';
@@ -68,6 +68,8 @@ class AtlasEntry {
     y = 0;
     width = 0;
     height = 0;
+    /** Whether its companion plane was copied into the planes beside it. */
+    hasPlane = false;
 }
 
 /** A picture's slot, its box with the gutter, in bytes. */
@@ -95,6 +97,12 @@ export class SpriteAtlas {
     onLost : ((keys : readonly string[]) => void) | null = null;
     #texture : GPUTexture | null = null;
     #view : GPUTextureView | null = null;
+    /**
+     * The companion planes (`Texture.plane`), page for page as the pictures are, made the first time a picture with one is copied
+     * in (most games never have one, and pay nothing for them), and grown with the pictures' pages.
+     */
+    #planes : GPUTexture | null = null;
+    #planesView : GPUTextureView | null = null;
     #layers = 0;
     readonly #placed = new PackedSpot();
     /** Moves on whenever the texture array is made anew (grown, or reset), so a bind group made of it is out of date. */
@@ -144,7 +152,7 @@ export class SpriteAtlas {
 
     /** The texture array's size on the GPU, in bytes. */
     get bytes() : number {
-        return this.#layers * this.#pageSize * this.#pageSize * BYTES_PER_PIXEL;
+        return this.#layers * this.#pageSize * this.#pageSize * BYTES_PER_PIXEL * (this.#planes === null ? 1 : 2);
     }
 
     /** The bytes in the slots of the pictures still where they were placed, gutters and all. */
@@ -167,6 +175,11 @@ export class SpriteAtlas {
         return this.#view!;
     }
 
+    /** The companion planes, to bind beside the pictures: null while no picture has had one. */
+    get planesView() : GPUTextureView | null {
+        return this.#planesView;
+    }
+
     /** Where a texture's picture is, copied in first if it isn't there, has changed since, or its page was emptied. */
     find(texture : Texture, spot : PictureSpot) {
         const img = texture.img;
@@ -182,9 +195,21 @@ export class SpriteAtlas {
                 this.#entries.set(texture, entry);
             }
             entry.version = texture.version;
-            this.#copy(img, entry);
+            this.#copy(img, entry, this.#texture!, true);
+            entry.hasPlane = texture.plane !== null;
+            if (texture.plane !== null) this.#copy(texture.plane, entry, this.#planesMade(), false);
         }
         this.#spotOf(entry, spot);
+    }
+
+    /** The planes, made now (as many pages as the pictures have) if they weren't. */
+    #planesMade() : GPUTexture {
+        if (this.#planes === null) {
+            this.#planes = this.#array(this.#layers);
+            this.#planesView = this.#planes.createView({ dimension: '2d-array' });
+            this.generation++;
+        }
+        return this.#planes;
     }
 
     /**
@@ -202,6 +227,7 @@ export class SpriteAtlas {
         if (entry === undefined) {
             entry = new AtlasEntry();
             entry.key = key;
+            entry.hasPlane = false;
             this.#place(entry, width, height);
             this.#byKey.set(key, entry);
         }
@@ -234,6 +260,7 @@ export class SpriteAtlas {
     #spotOf(entry : AtlasEntry, spot : PictureSpot) {
         this.#lastDrawn[entry.page] = this.#frame;
         spot.binding = this;
+        spot.hasPlane = entry.hasPlane;
         spot.layer = entry.page;
         const size = this.#pageSize;
         spot.u0 = (entry.x + GUTTER) / size;
@@ -324,16 +351,17 @@ export class SpriteAtlas {
         if (lost.length > 0) this.onLost?.(lost);
     }
 
-    /** The picture into its place, and its edges into the gutter round it. */
-    #copy(img : TextureSource, entry : AtlasEntry) {
+    /**
+     * The picture into its place, and its edges into the gutter round it: into the pictures premultiplied by its alpha, as a canvas
+     * keeps them; into the planes (`isColour` false) as they are, straight and with no colour conversion.
+     */
+    #copy(img : PlaneSource, entry : AtlasEntry, texture : GPUTexture, isColour : boolean) {
         const { width, height, x, y, page } = entry;
         if (width === 0 || height === 0) return;
-        // Placing it grew the array to its page.
-        const texture = this.#texture!;
-        readable(img);
+        readable(img as TextureSource);
         const into =(fromX : number, fromY : number, across : number, down : number, toX : number, toY : number) => {
             this.#device.queue.copyExternalImageToTexture({ source: img, origin: { x: fromX, y: fromY } },
-                { texture, origin: { x: toX, y: toY, z: page }, premultipliedAlpha: true }, { width: across, height: down });
+                { texture, origin: { x: toX, y: toY, z: page }, premultipliedAlpha: isColour }, { width: across, height: down });
         };
         const left = x + GUTTER, top = y + GUTTER, right = left + width, bottom = top + height;
         into(0, 0, width, height, left, top);
@@ -346,6 +374,15 @@ export class SpriteAtlas {
         into(0, height - 1, 1, 1, left - 1, bottom);
         into(width - 1, height - 1, 1, 1, right, bottom);
         this.#uploaded += slotBytes(width, height);
+    }
+
+    /** A texture array of `layers` pages, as the pictures' and the planes' are. */
+    #array(layers : number) : GPUTexture {
+        return this.#device.createTexture({
+            size: { width: this.#pageSize, height: this.#pageSize, depthOrArrayLayers: Math.max(1, layers) },
+            format: 'rgba8unorm',
+            usage: TextureUse.TEXTURE_BINDING | TextureUse.COPY_DST | TextureUse.COPY_SRC | TextureUse.RENDER_ATTACHMENT,
+        });
     }
 
     /** A texture array of `layers` pages, with every page of the old one copied into it. */
@@ -363,6 +400,16 @@ export class SpriteAtlas {
             device.queue.submit([encoder.finish()]);
             old.destroy();
         }
+        const oldPlanes = this.#planes;
+        if (oldPlanes !== null) {
+            const planes = this.#array(layers);
+            const encoder = device.createCommandEncoder();
+            encoder.copyTextureToTexture({ texture: oldPlanes }, { texture: planes }, { width: this.#pageSize, height: this.#pageSize, depthOrArrayLayers: this.#layers });
+            device.queue.submit([encoder.finish()]);
+            oldPlanes.destroy();
+            this.#planes = planes;
+            this.#planesView = planes.createView({ dimension: '2d-array' });
+        }
         this.#texture = texture;
         this.#view = texture.createView({ dimension: '2d-array' });
         this.#layers = layers;
@@ -374,6 +421,9 @@ export class SpriteAtlas {
         this.#texture?.destroy();
         this.#texture = null;
         this.#view = null;
+        this.#planes?.destroy();
+        this.#planes = null;
+        this.#planesView = null;
         this.#layers = 0;
         this.#packer.reset();
         this.#entries = new WeakMap();

@@ -1,5 +1,5 @@
 import { TextureUse } from './gpuFlags';
-import type { Texture } from '../Texture';
+import type { PlaneSource, Texture } from '../Texture';
 import type { HeldPicture, HeldSource } from '../draw/HeldPicture';
 import type { PictureSpot } from './Batcher';
 import { readable } from './readable';
@@ -19,11 +19,14 @@ const BYTES_PER_PIXEL = 4;
 export class OwnTexture {
     version = -1;
     bindGroup : GPUBindGroup | null = null;
+    /** Its companion plane's texture (`Texture.plane`), the same size, or null for none. */
+    plane : GPUTexture | null = null;
+    planeView : GPUTextureView | null = null;
 
     constructor(readonly texture : GPUTexture, readonly view : GPUTextureView, readonly width : number, readonly height : number) {}
 
     get bytes() : number {
-        return this.width * this.height * BYTES_PER_PIXEL;
+        return this.width * this.height * BYTES_PER_PIXEL * (this.plane === null ? 1 : 2);
     }
 }
 
@@ -86,6 +89,7 @@ export class OwnTextures {
             }
             own.version = texture.version;
             this.#copy(img, own);
+            if (texture.plane !== null) this.#copyPlane(texture.plane, own);
         }
         whole(own, spot);
     }
@@ -130,12 +134,32 @@ export class OwnTextures {
         return [...this.#byKey.keys()];
     }
 
-    /** Copies a held picture's pixels in, into a texture of its own: its canvas may be handed back once the queue has done the copy. */
-    hold(held : HeldPicture, source : HeldSource) {
+    /**
+     * Copies a held picture's pixels in, into a texture of its own, and its companion plane's (`PlaneSource`) beside it if it has one:
+     * its canvas may be handed back once the queue has done the copy.
+     */
+    hold(held : HeldPicture, source : HeldSource, plane : PlaneSource | null = null) {
         const own = this.#made(source.width, source.height);
         this.#entries.set(held, own);
         this.#held.add(own);
         this.#copy(source, own);
+        if (plane !== null) this.#copyPlane(plane, own);
+    }
+
+    /** A companion plane into a texture of its own beside the picture's, as it is: straight, with no colour conversion. */
+    #copyPlane(plane : PlaneSource, own : OwnTexture) {
+        if (own.plane === null) {
+            own.plane = this.#device.createTexture({
+                size: { width: Math.max(own.width, 1), height: Math.max(own.height, 1) },
+                format: 'rgba8unorm',
+                usage: TextureUse.TEXTURE_BINDING | TextureUse.COPY_DST | TextureUse.RENDER_ATTACHMENT,
+            });
+            own.planeView = own.plane.createView({ dimension: '2d-array' });
+            own.bindGroup = null;
+        }
+        if (plane.width <= 0 || plane.height <= 0) return;
+        this.#device.queue.copyExternalImageToTexture({ source: plane }, { texture: own.plane, premultipliedAlpha: false }, { width: plane.width, height: plane.height });
+        this.#uploaded += plane.width * plane.height * BYTES_PER_PIXEL;
     }
 
     /** Where a held picture is: false if it isn't held here (it was held on a device since lost, or let go of). */
@@ -191,11 +215,15 @@ export class OwnTextures {
         this.#live.delete(own);
         this.#held.delete(own);
         own.texture.destroy();
+        own.plane?.destroy();
     }
 
     /** Every one let go. */
     reset() {
-        for (const own of this.#live) own.texture.destroy();
+        for (const own of this.#live) {
+            own.texture.destroy();
+            own.plane?.destroy();
+        }
         this.#live.clear();
         this.#held.clear();
         this.#byKey.clear();
@@ -205,6 +233,7 @@ export class OwnTextures {
 
 /** The whole of a texture of its own, as where a picture is. */
 function whole(own : OwnTexture, spot : PictureSpot) {
+    spot.hasPlane = own.plane !== null;
     spot.binding = own;
     spot.layer = 0;
     spot.u0 = 0;

@@ -3,8 +3,8 @@ import type { Blend } from '../draw/Blend';
 /*
  * A look a module adds to the executor for the sprites drawn with it (`SpriteEdit.look`): pipelines of its own in place of the
  * executor's sprite pipeline, reading the same instances (32 floats each, `InstanceAt`: its corners, the matrix to clip space,
- * its part of the picture, tint, alpha, and the cosine and sine of its turn) and the same bind groups 0 to 2 (the executor's
- * look and sampler, the picture, the mask), and whatever it binds itself from group 3 on (its lights).
+ * its part of the picture, tint, alpha, and the cosine and sine of its turn, whether it has a plane) and the same bind groups 0 to 2 (the executor's
+ * look and sampler, the picture and its companion plane, the mask), and whatever it binds itself from group 3 on (its lights).
  * Drawn as the executor draws a sprite: a triangle strip of four corners an instance.
  */
 
@@ -12,7 +12,7 @@ import type { Blend } from '../draw/Blend';
 export interface LookLayouts {
     /** Group 0: the executor's look uniform and its smooth sampler. */
     readonly shared : GPUBindGroupLayout;
-    /** Group 1: the picture (a texture array). */
+    /** Group 1: the picture (a texture array) at binding 0, and its companion plane at binding 1 (flat for a picture with none). */
     readonly picture : GPUBindGroupLayout;
     /** Group 2: the mask. */
     readonly mask : GPUBindGroupLayout;

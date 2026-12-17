@@ -2,6 +2,7 @@ import type { DataPicture } from './DataPicture';
 import type { DrawList } from './DrawList';
 import type { HeldPicture, HeldSource } from './HeldPicture';
 import type { SheetPicture } from '../SheetPicture';
+import type { PlaneSource } from '../Texture';
 
 /**
  * What plays a frame's draw list into pixels: the GPU's executor (`../gpu/GpuExecutor.ts`), or a test's
@@ -19,9 +20,10 @@ export interface DrawExecutor {
      * Takes a finished picture to keep on its side, drawn from then on by what it gives back, until `letGo`. Its
      * pixels may be read after this returns (a GPU's copy is done on its queue's time): `free` is called once they
      * have been, and until then the picture is neither painted on nor reused. The executor says when; what freeing
-     * means (back to the pool) is the caller's.
+     * means (back to the pool) is the caller's. `plane`, if given, is its companion plane (`Texture.plane`: a floor's normals),
+     * kept beside it for a look that reads one.
      */
-    hold(picture : HeldSource, free : () => void) : HeldPicture;
+    hold(picture : HeldSource, free : () => void, plane? : PlaneSource | null) : HeldPicture;
     /** Lets go of what's kept for a held picture or a data picture that won't be drawn again. */
     letGo(picture : HeldPicture | DataPicture) : void;
     /**

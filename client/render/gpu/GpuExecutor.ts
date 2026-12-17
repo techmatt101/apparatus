@@ -1,6 +1,6 @@
 import { TextureUse, BufferUse, ShaderStage } from './gpuFlags';
 import { type GreyLook, greyUniform } from './GreyLook';
-import type { Texture } from '../Texture';
+import type { PlaneSource, Texture } from '../Texture';
 import { PAINTED_HERE, type PictureGate } from '../PictureGate';
 import type { SheetPicture } from '../SheetPicture';
 import { DataPicture } from '../draw/DataPicture';
@@ -76,6 +76,8 @@ const BLEND_STATES : readonly GPUBlendState[] = [
 ];
 
 const INSTANCE_BYTES = INSTANCE_FLOATS * 4;
+/** A flat normal as a companion plane keeps it: (0, 0, 1), each of x, y and z from -1 to 1 as 0 to 255. */
+const FLAT_PLANE = new Uint8Array([128, 128, 255, 255]);
 const VERTEX_BYTES = VERTEX_FLOATS * 4;
 const LINE_BYTES = LINE_FLOATS * 4;
 const BYTES_PER_PIXEL = 4;
@@ -133,6 +135,8 @@ class Resources implements PictureFinder {
     readonly maskLayout : GPUBindGroupLayout;
     readonly messages : Promise<ShaderMessage[]>;
     #blank : GPUBindGroup;
+    /** The companion plane of a picture with none: one flat normal, pointing straight out of the picture. */
+    readonly #flatPlane : GPUTextureView;
     /** The mask bound where a batch has none: blank. */
     #blankMask : GPUBindGroup;
     /** The binding of a picture with nothing on this device (a held picture held on one since lost): see-through. */
@@ -165,13 +169,20 @@ class Resources implements PictureFinder {
                 { binding: 1, visibility: ShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
             ],
         });
+        // A picture, and its companion plane (flat for a picture with none): only a look reads the plane.
         this.pictureLayout = device.createBindGroupLayout({
-            entries: [{ binding: 0, visibility: ShaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d-array' } }],
+            entries: [
+                { binding: 0, visibility: ShaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d-array' } },
+                { binding: 1, visibility: ShaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d-array' } },
+            ],
         });
+        const flat = this.#texture(1, 1, 'rgba8unorm', TextureUse.TEXTURE_BINDING | TextureUse.COPY_DST);
+        device.queue.writeTexture({ texture: flat }, FLAT_PLANE, { bytesPerRow: 4 }, { width: 1, height: 1 });
+        this.#flatPlane = flat.createView({ dimension: '2d-array' });
         this.maskLayout = device.createBindGroupLayout({
             entries: [{ binding: 0, visibility: ShaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d' } }],
         });
-        this.data = new DataTextures(device, this.maskLayout, this.pictureLayout);
+        this.data = new DataTextures(device, this.maskLayout, (view) => this.#pictureGroup(view));
         const layout = device.createPipelineLayout({ bindGroupLayouts: [sharedLayout, this.pictureLayout, this.maskLayout] });
         const look = device.createBuffer({ size: LOOK_FLOATS * 4, usage: BufferUse.UNIFORM | BufferUse.COPY_DST });
         device.queue.writeBuffer(look, 0, greyUniform(grey, LOOK_FLOATS));
@@ -269,12 +280,13 @@ class Resources implements PictureFinder {
         texture.destroy();
     }
 
-    #pictureGroup(view : GPUTextureView) : GPUBindGroup {
-        return this.device.createBindGroup({ layout: this.pictureLayout, entries: [{ binding: 0, resource: view }] });
+    #pictureGroup(view : GPUTextureView, plane : GPUTextureView | null = null) : GPUBindGroup {
+        return this.device.createBindGroup({ layout: this.pictureLayout, entries: [{ binding: 0, resource: view }, { binding: 1, resource: plane ?? this.#flatPlane }] });
     }
 
     /** Where a picture is on the GPU: in the atlas, in a texture of its own if it's big, or a target's texture. False for one not ready. */
     find(picture : Picture, spot : PictureSpot) : boolean {
+        spot.hasPlane = false;
         if (picture instanceof DrawTarget) {
             spot.binding = this.target(picture);
             spot.layer = 0;
@@ -379,7 +391,7 @@ class Resources implements PictureFinder {
         if (binding === null || binding === this.nothing) return this.#blank;
         if (binding === this.atlas) {
             if (this.#atlasGroup === null || this.#atlasGeneration !== this.atlas.generation) {
-                this.#atlasGroup = this.#pictureGroup(this.atlas.view);
+                this.#atlasGroup = this.#pictureGroup(this.atlas.view, this.atlas.planesView);
                 this.#atlasGeneration = this.atlas.generation;
             }
             return this.#atlasGroup;
@@ -392,7 +404,7 @@ class Resources implements PictureFinder {
             return this.#transientGroup;
         }
         if (binding instanceof OwnTexture) {
-            binding.bindGroup ??= this.#pictureGroup(binding.view);
+            binding.bindGroup ??= this.#pictureGroup(binding.view, binding.planeView);
             return binding.bindGroup;
         }
         if (binding instanceof TargetTexture) return binding.group;
@@ -571,10 +583,10 @@ export class GpuExecutor implements DrawExecutor {
      * Copies a finished picture into a texture of its own, drawn by what it gives back. `free` is called once the copy is
      * done (`CopiesInFlight`): not before, so the canvas is neither painted on nor reused while the GPU may still read it.
      */
-    hold(picture : HeldSource, free : () => void) : HeldPicture {
+    hold(picture : HeldSource, free : () => void, plane : PlaneSource | null = null) : HeldPicture {
         const held = new HeldPicture(picture.width, picture.height);
         const resources = this.#resources;
-        resources.own.hold(held, picture);
+        resources.own.hold(held, picture, plane);
         resources.inFlight.add(free);
         return held;
     }
