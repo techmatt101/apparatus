@@ -44,12 +44,15 @@ It does as long as the game imports it by the one spelling, `apparatus/<path>`, 
 - `npm test`: vitest over every `*.test.ts`, with the prelude as its setup file.
 - `npm run check-asc`: asc compiles every dialect file of the engine whole (`contract/`, `sim/` and each module's),
   less tests, test support and `tools/asc/hostOnly.ts`. `node tools/asc/checkAsc.ts <path>` for one path's errors.
-- `npm run lint`: oxlint with the engine's plugins: `apparatus/` (the layers table, `tools/lint/engineLayers.ts`) and
-  `dialect/` (one rule per construct outside the dialect, for `sim/` and `contract/`, the engine's and each module's).
+- `npm run lint`: oxlint with the engine's plugins: `apparatus/` (the layers table, `tools/lint/engineLayers.ts`; no 2D
+  canvas and no magic strings but where `tools/lint/engineTables.ts` allows, each place and exception with its reason)
+  and `dialect/` (one rule per construct outside the dialect, for `sim/` and `contract/`, the engine's and each
+  module's). `tools/lint/engineTables.test.ts` fails on a place or exception that no longer holds anything, so those
+  lists only shrink.
   `node tools/lint/compileFixtures.mjs` runs the dialect scanner's fixtures through both compilers.
 - `npx tsc`: the whole package, tools included.
-- A game's own guards (Cake Adventure's goldens, `check:wasm`, drawShots and paintCheck) are the proof a change to
-  the engine changed nothing: run them before committing here.
+- A game's own guards are the proof a change to the engine changed nothing: run them before committing here (see
+  "Guards").
 
 ## Rules
 
@@ -61,10 +64,46 @@ It does as long as the game imports it by the one spelling, `apparatus/<path>`, 
   `paths` entry or a Vite alias.
 - **A game's asc build names only the game's own files as entries.** An engine file named on asc's command line gets
   its file path as its identity and is compiled a second time beside the `apparatus/...` copy.
-- **`sim/` and `contract/` are the dialect** (see Cake Adventure's README, "The dialect", until this README has its
-  own account), and `assemblyscript` is a peer dependency pinned to the version the dialect is checked against.
+- **`sim/` and `contract/` are the dialect** (below), and `assemblyscript` is a peer dependency pinned to the version
+  the dialect is checked against.
+- **Nothing in the engine names a game.** A name the engine compares or looks up by is an enum member; a game extends
+  a record through an interface or a field of its own, never by a field added here (see "Known leaks" for the few
+  that are).
+- **A seam changes no order.** A base class or hook the engine offers creates no entity, draws no random number and
+  changes no construction, update, draw or picture-request order: a game's goldens hold the order.
 
-## Using it from a game
+## The dialect
+
+`sim/` and `contract/` (the engine's and each module's) are written in the subset of TypeScript that AssemblyScript
+0.28 compiles too, so one source is both the WebAssembly the page runs and the TypeScript the tests run.
+`npm run check-asc` compiles every such file with asc; the `dialect/` lint rules name what is outside it, each an
+error; `tools/asc/hostOnly.ts` lists the few files that are TypeScript by nature (`sim/save/saveJson.ts`). The names
+both compilers need (`i32`, `u32`, `f64`, `f32` as a type) are in `dialect/`, loaded first by the prelude.
+
+| Not in the dialect | Write |
+|---|---|
+| `#field`, `import type`, an exported `type` alias | `private field`; a plain import; a class or enum |
+| A path alias or a package name for another engine file | A relative path (two spellings are two modules under asc) |
+| A field, parameter or return with no type; a whole-number constant with no type | Its type written out (`: number`, or `: i32` for a count or an index) |
+| A closure over `this` or a local | A small named class playing the role (`Listener`, `Taker`, `Scale`...); closures are for tests, through `sim/testing/` |
+| `for...of`, `.find`, `array.sort` | An indexed loop; `findIndex`; `sortStably` (`sim/util/sortStably.ts`: asc's own sort is not stable) |
+| `?.`, `??`, `x?: T`, `undefined`, a union, a tuple, `Record`, an inline object type | `null` and a local tested `!== null`; a sentinel (`NO_GATE`); a class; an array by a numeric enum |
+| An object literal typed by an interface; a string enum | A class with initialised fields; a numeric enum with a names table where the value leaves the program |
+| Destructuring, spread, rest, `try`, `typeof`, `JSON`, `Date`, `console`, `Math.random` | Fields and fixed arities; none of the rest in the simulation (random is `Random`, `contract/math/random.ts`, seeded) |
+| An index from arithmetic | `i32(Math.floor(x))`, never a cast |
+
+What compiles on both and behaves differently: a division of two `i32`s is whole; a number turned into text prints
+`3.0` under asc unless it is a whole `i32`; a `Map` read for a missing key, or an array read past its end, stops the
+program (check first); a field declared again in a subclass takes the base's value under asc (override a getter);
+`instanceof` a generic class tests its default type argument; asc never narrows a field (read it into a local);
+`%` on a fraction does not compile with the engine's maths (`tools/asc/lib/engineMath.ts`, which keeps every build's
+`Math` the browser's, so both builds agree to the bit). Cake Adventure's README, "The game as WebAssembly", has the
+long account of each trap and how its two builds are proved to agree.
+
+## Wiring a game
+
+A game is its rules in the dialect, its presentation in TypeScript, and a few thin files that hand the engine what is
+its own. Cake Adventure (`shauni/src/cake`) is the full example; the paths below in brackets are its.
 
 - npm: `"apparatus": "file:../apparatus"`; pnpm: `"apparatus": "link:../apparatus"`. The package's `exports` map
   `apparatus/<path>` to `<path>.ts` (`"./*": "./*.ts"`), so a specifier names a source file without its extension.
@@ -89,8 +128,26 @@ It does as long as the game imports it by the one spelling, `apparatus/<path>`, 
   (`apparatus/tools/lint/dialectPlugin`), listed in the game's `jsPlugins`; its layers as a `LayerTable` checked by
   `breachesIn` (`apparatus/tools/lint/layerRules`), which resolves `apparatus/<path>` as `engine:<path>.ts` so its
   table can say which of the engine each folder may use.
-- The game owns its worker entry files and dev pages, each a thin file calling engine functions: its chunk worker is
-  `runMakerWorker(instantiate)` with its own `virtual:<game>-wasm`.
+- **The wasm entry** is a file of the game's (`sim/host/wasm/entry.ts`) that builds its world from a setup and
+  exports what `WasmCoreExports` (`runtime/WasmHost.ts`) lists beside its own calls: the memory, `__collect`, `between`,
+  the wire's texts and the sprite list. Its records cross through `sim/host/wasm/WireWriter.ts` and come out of
+  `runtime/WireReader.ts`; the page's host is a `SimHostCore` (`contract/host/`) over a `WasmHost`
+  (`app/wasm/WasmSim.ts`), the tests' a `SimHostCore` over a `LocalHostCore` running the same rules as TypeScript
+  (`sim/host/LocalSim.ts`). A step-by-step comparison of the two (`app/wasm/differential.test.ts`) is the proof they
+  agree.
+- **Workers.** The game owns each worker's entry file, a thin file that loads the prelude first, then what it needs,
+  then calls the engine: its chunk worker is `runMakerWorker(instantiate)` (`runtime/makerWorker.ts`) with its own
+  `virtual:<game>-wasm` (`app/wasm/makerWorker.ts`); its paint worker loads every art module, then
+  `runPaintWorker({ storeName, isStorable, everyStorable, onFontsLate })` (`client/paint/runPaintWorker.ts`;
+  `app/paint/paintWorker.ts`). Art is registered by name, `art(name, fn)` (`client/paint/artRegistry.ts`), so a
+  picture's request is plain data either thread can make.
+- **Painters.** The game's drawings are a numeric enum; a `Painters<F>` (`client/render/Painters.ts`) holds a painter
+  for each, in the world or on the screen, each adding to the frame's draw list from the game's frame `F` (which
+  extends `FrameCore`). A painter never touches a canvas: it asks for pictures by request and draws what is ready.
+- **The shell** runs the page: see "Writing a game on the shell".
+- **Dev pages** are thin files too, each loading the prelude and the engine through one module graph and calling
+  `runDrawGallery`, `runPainterGallery` (the game's poses, `client/poses/Pose.ts`) or `runPaintCheck`
+  (`client/devPages/`; `app/drawGallery.ts`, `app/painterGallery.ts`, `app/paintCheck.ts`).
 - **Seeing it drawn.** `apparatus/tools/drawShots/drawShots.mjs` is run from a thin script of the game's
   (`await runDrawShots(config)`): its draw gallery and painter gallery pages (the `runDrawGallery` and
   `runPainterGallery` pages), the games it shoots on a fixed frame, how its page shows the game (an expression for when
@@ -145,11 +202,65 @@ The options say what is the game's:
   lines (`gpuLine`, `workerLine`) and counts (`chunksMade`, from `stepped`).
 
 A game draws with WebGPU passes of its own as drawings on the renderer, at the layers it chooses, before and after the
-sprites. The shell's tests (`client/shell/GameShell.test.ts`) run it with no GPU: a fake executor and a fake host.
+sprites. A HUD in HTML needs nothing of the shell, which paints only its canvas; a game with no saves
+simply has none (the shell never stores anything); a game with no streamed floors leaves out `floors`, and has no
+curtain. The shell's tests (`client/shell/GameShell.test.ts`) run it with no GPU: a fake executor and a fake host.
+
+What a game still writes for itself, though another game would want much of it (Cake Adventure's, each tied to its
+frame or rules today): drawing the chunks' floor pictures (`client/draw/FloorLayer.ts`, which knows the underworld
+zone) and the composition of its world layers (`app/ShellLayers.ts`); its words as pictures and its glyph sets
+(`client/draw/textPictures.ts`, `glyphSets.ts`: the engine's `TextPictures` and `GlyphSet` as module singletons
+registered under the game's art names); the debug view's shapes (`client/views/debug/DebugView.ts`); the zoom and UI
+scale for a screen size (`client/draw/uiScale.ts`, its view's rules, handed to the shell as `ShellView`); and its
+re-exports lint rule (`tools/lint/reExports.ts`).
+
+## Guards
+
+What proves a change changed nothing. None is ever regenerated or edited to make it pass; a change meant to move one
+regenerates only what it means to, and says why in its commit.
+
+- **The engine's own**: `npm test`, `npm run check-asc`, `npm run lint`, `npx tsc` (see "Checks").
+- **A game's goldens** run the engine's code as the game uses it: Cake Adventure's generation, play, save and
+  draw-list goldens, `frameIsPure`, `drawingOrder`, `picturesHaveRequests`, its `check:asc` and `check:wasm` (the two
+  builds step by step). Its draw-list golden runs a harness wired as `CakeGame` is (`app/testing/drawHarness.ts`), not
+  `CakeGame` itself; the shell is proved by the next two.
+- **Pictures**: drawShots (`--against` an earlier run: each picture to the pixel) and paintCheck (the worker against
+  the page, every picture). A scenario can come out a frame or two behind under load (the curtain held the game still
+  while its floors were late): run one that differs again alone before believing it.
+- **Frozen while games depend on them**: class names, `Entity.type` strings, and `ChunkData` and `ChunkDoor` field
+  names and defaults, which saves and goldens hash.
+
+## Known leaks
+
+What in the engine still knows a game:
+
+- **`ChunkDoor`'s `gate`, `secretRoom` and `switchAt`** (`contract/world/chunk.ts`) are Cake Adventure's: a door on a
+  locked gate between zones, a secret room's door and its switch. They stay because the chunk records cross the wasm
+  edge and are hashed by its goldens, and their names and defaults are frozen. A game with no such doors leaves them at
+  their defaults (`NO_GATE`, false, none).
+- **`ChunkData.zone` and the room's zone** (`contract/world/rooms.ts`): which look a chunk or room has. Generic enough,
+  but named for Cake Adventure's zones.
+- **`SimHostCore`'s comments and `begin()`**: `begin()` returns whether "the controls help bar" is wanted, and
+  `isPlaying()` is documented as "Dudu not yet found"; `resize` speaks of the house. The surface is generic; the words
+  are Cake Adventure's. The shell takes the narrower `ShellHost`, which has none of them.
+- **`Unlisted.POSED`** (`client/paint/pictureRecords.ts`) is the kind of picture for Cake Adventure's monster rig, whose
+  whole picture is never painted; the idea (a rig drawn by its parts) is general, the name and reason are its.
+- **Defaults sized for Cake Adventure**: `AtlasBudgets` (from a long tour of a house; a game sets its own through
+  the shell's `budgets`), and comments across `client/render/gpu/` that reason about houses and zones.
+- **Fixed sizes**: tiles of 42 pixels, chunks of 16 by 16 tiles, steps of a tenth of a second.
+- Tests and the lint fixtures use Cake Adventure's names as sample data; that is deliberate and harmless.
 
 ## Before publishing
 
 The engine is used today as a path (`file:../apparatus`), and some of it relies on that:
+
+- **The name is taken.** `apparatus` is an unrelated package on npm already; publishing needs a scoped name
+  (`@<scope>/apparatus`), and every `apparatus/<path>` import in a game changes with it.
+- **Peer dependencies**: `assemblyscript` pinned to `0.28.20` (the dialect is checked against that version, and
+  `tools/asc/lib/engineMath.ts` against its library) and `vite` `^8` (the plugin). Vitest and oxlint are a game's own
+  choice; the lint plugins need oxlint's JS plugins.
+- **The tools under `tools/drawShots` and `tools/paintCheck`** are `.mjs` and exported as they are
+  (`"./tools/*.mjs"`); they need a Chrome installed and drive it through its DevTools port.
 
 - Its tools (`tools/asc`, `tools/vite`, `tools/lint`) are `.ts` files that Node runs by stripping their types. Node does
   that only for a file outside `node_modules`: it works because the link's real path is outside. A published package

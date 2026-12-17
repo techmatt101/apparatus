@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   // Every rule is an error. The engine's own rules are plugins in tools/lint: `apparatus/` its layers
-  // (engineLayers.ts) for every file, `dialect/` the AssemblyScript dialect for sim/ and contract/ (the engine's and
+  // (engineLayers.ts), its 2D canvas and its magic strings (engineTables.ts) for every file, `dialect/` the AssemblyScript dialect for sim/ and contract/ (the engine's and
   // each module's). A game loads the dialect plugin over its own files (dialectPlugin(root, scope)) and holds its own
   // layers with its own table.
   "plugins": ["typescript", "oxc", "unicorn"],
@@ -14,6 +14,8 @@
     "apparatus/test-support-only-in-tests": "error",
     "apparatus/packages": "error",
     "apparatus/imports-resolve": "error",
+    "apparatus/no-magic-strings": "error",
+    "apparatus/no-canvas-2d": "error",
 
     "no-var": "error",
     "prefer-const": "error",
