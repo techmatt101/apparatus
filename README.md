@@ -148,6 +148,16 @@ its own. Cake Adventure (`shauni/src/cake`) is the full example; the paths below
 - **Painters.** The game's drawings are a numeric enum; a `Painters<F>` (`client/render/Painters.ts`) holds a painter
   for each, in the world or on the screen, each adding to the frame's draw list from the game's frame `F` (which
   extends `FrameCore`). A painter never touches a canvas: it asks for pictures by request and draws what is ready.
+- **Renderer hooks**, for a module that draws with WebGPU itself (`lighting/`'s `HdrLighting`):
+  - *Custom steps.* `list.custom(kind, payload)` (`client/render/draw/DrawList.ts`) is a step of the frame the module
+    records itself, played by what the executor was extended with for its kind, `executor.extend(kind, pass)`
+    (`client/render/gpu/CustomPass.ts`): `pass.setup(device, format)` now and on each new device after a loss,
+    `pass.encode(encoder, context)` in the step's place, with the frame so far (`context.frameView`), its format and size,
+    the space the step was said in, the picture lookup and the frame's counts. Said first, a step comes before the frame
+    is cleared (targets of its own for later draws to read); said later, it may draw onto the frame with its own blend.
+    The payload's `logLine()` is what `drawLog` pins. `executor.onDeviceRebuilt(device)` is told after a loss once all
+    of that is made again. Tested with `client/testing/fakeGpu.ts` (a device that records passes, pipelines, draws and
+    writes; `fakeGpuDevice()` with `loseDevice()`).
 - **The shell** runs the page: see "Writing a game on the shell".
 - **Dev pages** are thin files too, each loading the prelude and the engine through one module graph and calling
   `runDrawGallery`, `runPainterGallery` (the game's poses, `client/poses/Pose.ts`) or `runPaintCheck`

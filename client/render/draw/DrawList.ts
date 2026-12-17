@@ -1,10 +1,11 @@
 import type { Texture } from '../Texture';
 import { Blend } from './Blend';
+import type { CustomPayload } from './CustomPayload';
 import type { DataPicture } from './DataPicture';
 import type { HeldPicture } from './HeldPicture';
 import { type Colour, colourAlpha, colourBlue, colourGreen, colourRed, rgba } from './colour';
 import type { DrawTarget } from './DrawTarget';
-import { At, BackdropAt, ClipAt, FanAt, FillAt, MatrixAt, Op, RibbonAt, ShapeAt, SideAt, SpriteAt, StoodAt, StripAt, STRIDE, TargetAt } from './DrawRecord';
+import { At, BackdropAt, ClipAt, CustomAt, FanAt, FillAt, MatrixAt, Op, RibbonAt, ShapeAt, SideAt, SpriteAt, StoodAt, StripAt, STRIDE, TargetAt } from './DrawRecord';
 import type { Effect } from './Effect';
 import { Shape } from './Shape';
 import { Space } from './Space';
@@ -40,7 +41,7 @@ import { Space } from './Space';
 export type Picture = Texture | DrawTarget | HeldPicture | DataPicture;
 
 /** What the side table holds: whatever a command needs that isn't a number. */
-type SideEntry = Picture | DataPicture;
+type SideEntry = Picture | DataPicture | CustomPayload;
 
 /** The options every command has. */
 export interface Edit {
@@ -739,6 +740,18 @@ export class DrawList {
         return this.#edit.at(offset);
     }
 
+    /**
+     * A step a module draws itself, here in the frame's order: `kind` says which module's (the executor is extended with one for
+     * each kind it plays: `GpuExecutor.extend`), `payload` what it needs this frame. Said outside any target and push; what it
+     * draws and where (its own targets, or the frame so far) is its own.
+     */
+    custom(kind : number, payload : CustomPayload) {
+        if (this.#space === Space.TARGET) throw new Error('A custom step inside a target');
+        if (this.#depth > 0) throw new Error('Pop every push before a custom step');
+        const offset = this.#add(Op.CUSTOM, payload);
+        this.#records.numbers[offset + CustomAt.KIND] = kind;
+    }
+
     // --- Reading ---------------------------------------------------------------------------------------------------------------------
 
     /** How many commands there are. */
@@ -771,6 +784,12 @@ export class DrawList {
     /** Command `i`'s own side entry: a sprite's picture, a stood texture or a target. */
     side(i : number) : Picture {
         return this.#sideEntry(this.number(i, At.SIDE)) as Picture;
+    }
+
+    /** A custom step's payload. */
+    payload(i : number) : CustomPayload {
+        if (this.op(i) !== Op.CUSTOM) throw new RangeError(`Command ${i} is no custom step`);
+        return this.#sideEntry(this.number(i, At.SIDE)) as CustomPayload;
     }
 
     /** A sprite's mask (`SpriteEdit.greyBy`), or null for none. */

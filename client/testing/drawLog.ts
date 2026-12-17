@@ -1,7 +1,7 @@
 import { Blend } from '../render/draw/Blend';
 import { colourCss, cssOf } from '../render/draw/colour';
 import { DrawList, type Picture } from '../render/draw/DrawList';
-import { At, BackdropAt, ClipAt, FanAt, FillAt, MatrixAt, Op, RibbonAt, ShapeAt, SideAt, SpriteAt, StoodAt, StripAt, TargetAt } from '../render/draw/DrawRecord';
+import { At, BackdropAt, ClipAt, CustomAt, FanAt, FillAt, MatrixAt, Op, RibbonAt, ShapeAt, SideAt, SpriteAt, StoodAt, StripAt, TargetAt } from '../render/draw/DrawRecord';
 import { DrawTarget } from '../render/draw/DrawTarget';
 import { HeldPicture, type HeldSource } from '../render/draw/HeldPicture';
 import { DataPicture } from '../render/draw/DataPicture';
@@ -177,6 +177,8 @@ function lineOf(list : DrawList, i : number, names : FrameNames | null) : string
             return `clip ${numbersOf(list, i, ClipAt.LEFT, 4)}`;
         case Op.UNCLIP:
             return 'unclip';
+        case Op.CUSTOM:
+            return `custom ${logNumber(list.number(i, CustomAt.KIND))} ${list.payload(i).logLine()}`;
     }
 }
 

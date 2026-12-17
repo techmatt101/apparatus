@@ -3,7 +3,8 @@ import type { Texture } from '../Texture';
 import { Blend } from '../draw/Blend';
 import { DataPicture } from '../draw/DataPicture';
 import type { DrawList, Picture } from '../draw/DrawList';
-import { At, BackdropAt, ClipAt, FanAt, FillAt, MatrixAt, Op, RibbonAt, ShapeAt, SideAt, SpriteAt, StoodAt, StripAt } from '../draw/DrawRecord';
+import { At, BackdropAt, ClipAt, CustomAt, FanAt, FillAt, MatrixAt, Op, RibbonAt, ShapeAt, SideAt, SpriteAt, StoodAt, StripAt } from '../draw/DrawRecord';
+import type { CustomPayload } from '../draw/CustomPayload';
 import type { DrawTarget } from '../draw/DrawTarget';
 import { Effect } from '../draw/Effect';
 import { Shape } from '../draw/Shape';
@@ -160,10 +161,19 @@ export class Batch {
     count = 0;
 }
 
-/** One render pass: where its pixels go, whether it's cleared first, and its batches. */
+/**
+ * One render pass: where its pixels go, whether it's cleared first, and its batches. Or a custom step (`custom` not null): no
+ * batches, played by the module the executor was extended with for its kind, with the frame so far as `frame` says.
+ */
 export class Pass {
     /** A target drawn into, or null for the frame. */
     target : DrawTarget | null = null;
+    /** A custom step's payload, or null for a pass of batches. */
+    custom : CustomPayload | null = null;
+    /** A custom step's kind. */
+    customKind = 0;
+    /** A custom step's space where it was said: the matrix from its units to the canvas's pixels (a, b, c, d, e, f). */
+    readonly space = new Float64Array(6);
     /** Which of the frame's colour textures (with no target): 0 up to the number of backdrops, the last the canvas. */
     frame = 0;
     /** Cleared to this colour (straight) first, or kept as it was. */
@@ -286,8 +296,9 @@ export class Batcher {
     #beginPass(target : DrawTarget | null, frame : number, clears : boolean, red : number, green : number, blue : number, alpha : number) {
         const last = this.passCount > 0 ? this.passes[this.passCount - 1] : null;
         // A pass with nothing drawn in it and not cleared is no pass at all: reuse it.
-        const pass = last !== null && last.batchCount === 0 && !last.clears ? last : this.#nextPass();
+        const pass = last !== null && last.batchCount === 0 && !last.clears && last.custom === null ? last : this.#nextPass();
         pass.target = target;
+        pass.custom = null;
         pass.frame = frame;
         pass.clears = clears;
         pass.clear[0] = red;
@@ -401,7 +412,40 @@ export class Batcher {
             case Op.UNCLIP:
                 this.#clipped = false;
                 return;
+            case Op.CUSTOM:
+                this.#custom(list, i);
+                return;
         }
+    }
+
+    /**
+     * A custom step: the frame's pass so far ends, the step is a pass of its own, and the frame's goes on after it. A frame's pass
+     * that has drawn nothing yet gives its clearing to the pass after the step, so a step said first (lights drawn into targets of
+     * its own before anything is on the frame) comes before the frame is cleared, and costs no pass of its own.
+     */
+    #custom(list : DrawList, i : number) {
+        const last = this.passes[this.passCount - 1];
+        const isEmpty = last.batchCount === 0 && last.custom === null && last.target === null;
+        const clears = isEmpty && last.clears;
+        const red = last.clear[0], green = last.clear[1], blue = last.clear[2], alpha = last.clear[3];
+        const pass = isEmpty ? last : this.#nextPass();
+        pass.target = null;
+        pass.custom = list.payload(i);
+        pass.customKind = list.number(i, CustomAt.KIND);
+        pass.frame = this.#frame;
+        pass.clears = false;
+        pass.width = this.#width;
+        pass.height = this.#height;
+        pass.firstBatch = this.batchCount;
+        pass.batchCount = 0;
+        const space = this.#space;
+        pass.space[0] = space.a;
+        pass.space[1] = space.b;
+        pass.space[2] = space.c;
+        pass.space[3] = space.d;
+        pass.space[4] = space.e;
+        pass.space[5] = space.f;
+        this.#beginPass(null, this.#frame, clears, red, green, blue, alpha);
     }
 
     /** The space and the command's pushes, to pixels (a target's own pixels inside one), into #pixels. */

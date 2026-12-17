@@ -16,6 +16,7 @@ import { DataTexture, DataTextures } from './DataTextures';
 import { OwnTexture, OwnTextures } from './OwnTextures';
 import { CopiesInFlight } from './CopiesInFlight';
 import { SpriteAtlas, WhenFull } from './SpriteAtlas';
+import { CustomContext, type CustomPass } from './CustomPass';
 import { QUAD_SHADER as quadShader } from './shaders/quad.wgsl';
 import { MESH_SHADER as meshShader } from './shaders/mesh.wgsl';
 
@@ -424,7 +425,15 @@ export class GpuExecutor implements DrawExecutor {
      */
     onHeldLost : (() => void) | null = null;
     onPicturesLost : ((keys : readonly string[]) => void) | null = null;
+    /**
+     * Told once a lost device has been replaced, with the new one, after the executor has made everything of its own on it again
+     * and every custom step's `setup` has run: for what a game keeps on the device itself.
+     */
+    onDeviceRebuilt : ((device : GPUDevice) => void) | null = null;
     #gate : PictureGate = PAINTED_HERE;
+    /** The modules that play custom steps, by kind. */
+    readonly #extensions = new Map<number, CustomPass>();
+    readonly #context = new CustomContext();
 
     /** How a picture drawn with some grey is greyed (the game's look). */
     readonly #grey : GreyLook;
@@ -442,9 +451,25 @@ export class GpuExecutor implements DrawExecutor {
             const lost = this.#resources.sheetKeys;
             this.#resources.inFlight.flush();
             this.#resources = this.#made();
+            for (const extension of this.#extensions.values()) extension.setup(gpu.device, gpu.format);
             if (lost.length > 0) this.onPicturesLost?.(lost);
             this.onHeldLost?.();
+            this.onDeviceRebuilt?.(gpu.device);
         };
+        const context = this.#context;
+        context.counts = this.counts;
+        context.find = (picture, spot) => this.#resources.find(picture, spot);
+        context.pictureGroup = (spot) => this.#resources.group(spot.binding, context.width, context.height);
+    }
+
+    /**
+     * Plays the custom steps of one kind (`DrawList.custom(kind, ...)`) with `pass` from now on: its `setup` is run now, and again
+     * on each new device after a loss. A list with a step of a kind nobody plays throws as it's played.
+     */
+    extend(kind : number, pass : CustomPass) {
+        if (this.#extensions.has(kind)) throw new Error(`Custom steps of kind ${kind} are played already`);
+        this.#extensions.set(kind, pass);
+        pass.setup(this.gpu.device, this.gpu.format);
     }
 
     #made() : Resources {
@@ -557,11 +582,34 @@ export class GpuExecutor implements DrawExecutor {
         if (lineBytes > 0) device.queue.writeBuffer(resources.lines, 0, batcher.lines.buffer, batcher.lines.byteOffset, lineBytes);
         const canvasView = this.gpu.context.getCurrentTexture().createView();
         const encoder = device.createCommandEncoder();
+        let begun = 0, customPasses = 0, customDraws = 0;
         for (let p = 0; p < batcher.passCount; p++) {
             const pass = batcher.passes[p];
+            // A pass that neither clears nor draws (the frame's, after a list's last custom step) has nothing to do.
+            if (pass.custom === null && !pass.clears && pass.batchCount === 0) continue;
             const view = pass.target !== null ? resources.target(pass.target).view
                 : pass.frame === batcher.frameTextures - 1 ? canvasView : resources.frame(pass.frame, width, height).view;
+            if (pass.custom !== null) {
+                const extension = this.#extensions.get(pass.customKind);
+                if (extension === undefined) throw new Error(`No module plays custom steps of kind ${pass.customKind}`);
+                const context = this.#context;
+                context.device = device;
+                context.format = resources.format;
+                context.payload = pass.custom;
+                context.frameView = view;
+                context.width = width;
+                context.height = height;
+                context.space.set(pass.space);
+                const passes = counts.passes, draws = counts.drawCalls;
+                extension.encode(encoder, context);
+                customPasses += counts.passes - passes;
+                customDraws += counts.drawCalls - draws;
+                counts.passes = passes;
+                counts.drawCalls = draws;
+                continue;
+            }
             const [red, green, blue, alpha] = pass.clear;
+            begun++;
             const render = encoder.beginRenderPass({
                 colorAttachments: [{
                     view,
@@ -601,8 +649,8 @@ export class GpuExecutor implements DrawExecutor {
             render.end();
         }
         device.queue.submit([encoder.finish()]);
-        counts.drawCalls = batcher.batchCount;
-        counts.passes = batcher.passCount;
+        counts.drawCalls = batcher.batchCount + customDraws;
+        counts.passes = begun + customPasses;
         counts.instances = batcher.instanceCount;
         counts.vertices = batcher.vertexCount;
         counts.lineVertices = batcher.lineCount;

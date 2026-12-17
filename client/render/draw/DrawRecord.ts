@@ -34,6 +34,11 @@ export enum Op {
     /** Everything after it kept within a box, until `UNCLIP`. */
     CLIP,
     UNCLIP,
+    /**
+     * A step a module draws itself (`DrawList.custom`): its kind and payload, played by whatever the executor was extended
+     * with for that kind, in its place in the frame (see `CustomPass`).
+     */
+    CUSTOM,
 }
 
 /** Where every command keeps its common fields. */
@@ -142,6 +147,9 @@ export enum SideAt {
 
 /** CLIP: the box (left, top, width, height, in its units under its space and pushes). */
 export enum ClipAt { LEFT = At.FIRST, TOP, WIDTH, HEIGHT }
+
+/** CUSTOM: which kind of step (the payload is the side entry). */
+export enum CustomAt { KIND = At.FIRST }
 
 /** FILL: its colour. */
 export enum FillAt { COLOUR = ShapeAt.COLOUR_0 }
