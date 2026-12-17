@@ -25,7 +25,7 @@ class Pondering implements IAI {
 
 describe('Collision in the debug view', () => {
     it('draws its circle red until it touches something, yellow from then until the collision system next runs', () => {
-        const entity = new Entity('body', new Point(10, 20), new Box(10, 10));
+        const entity = new Entity('body', new Point(10, 20, 0), new Box(10, 10));
         const collision = entity.addComponent(Collision.circle(new Circle(5, entity.pos)));
         entity.build();
         const system = new CollisionSystem();
