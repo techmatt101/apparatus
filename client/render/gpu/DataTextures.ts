@@ -1,0 +1,105 @@
+import { TextureUse } from './gpuFlags';
+import type { DataPicture } from '../draw/DataPicture';
+
+/*
+ * The data pictures on the GPU (masks a sprite is greyed by, or pictures drawn as sprites): each a small
+ * texture of its own, written from its pixels (`writeTexture`, no canvas) the first time it's drawn and
+ * again whenever its `version` has moved on, with the bind group that binds it as a mask and, made the
+ * first time it's drawn as a picture, the one that binds it as one. Kept until `release`d (or `reset`).
+ */
+
+const BYTES_PER_PIXEL = 4;
+
+/** A data picture's texture, the bind group binding it as a mask, and which version of its pixels it holds. */
+export class DataTexture {
+    version = -1;
+    /** The bind group binding it as a picture, once it's been drawn as one. */
+    asPicture : GPUBindGroup | null = null;
+
+    constructor(readonly texture : GPUTexture, readonly group : GPUBindGroup, readonly width : number, readonly height : number) {}
+
+    get bytes() : number {
+        return this.width * this.height * BYTES_PER_PIXEL;
+    }
+}
+
+export class DataTextures {
+    readonly #device : GPUDevice;
+    readonly #layout : GPUBindGroupLayout;
+    readonly #pictureLayout : GPUBindGroupLayout;
+    #entries = new WeakMap<DataPicture, DataTexture>();
+    readonly #live = new Set<DataTexture>();
+    #uploaded = 0;
+
+    /** `layout` binds one texture as a mask, `pictureLayout` one as a picture (a texture array of one layer). */
+    constructor(device : GPUDevice, layout : GPUBindGroupLayout, pictureLayout : GPUBindGroupLayout) {
+        this.#device = device;
+        this.#layout = layout;
+        this.#pictureLayout = pictureLayout;
+    }
+
+    /** The bind group binding a data picture's texture as a picture (a sprite's), made the first time it's asked for. */
+    pictureGroup(data : DataTexture) : GPUBindGroup {
+        data.asPicture ??= this.#device.createBindGroup({
+            layout: this.#pictureLayout,
+            entries: [{ binding: 0, resource: data.texture.createView({ dimension: '2d-array' }) }],
+        });
+        return data.asPicture;
+    }
+
+    get count() : number {
+        return this.#live.size;
+    }
+
+    get bytes() : number {
+        let bytes = 0;
+        for (const data of this.#live) bytes += data.bytes;
+        return bytes;
+    }
+
+    /** The bytes written since this was last asked. */
+    takeUploaded() : number {
+        const uploaded = this.#uploaded;
+        this.#uploaded = 0;
+        return uploaded;
+    }
+
+    /** A data picture's texture, made, or written afresh if its pixels changed. */
+    find(picture : DataPicture) : DataTexture {
+        let data = this.#entries.get(picture);
+        if (data === undefined) {
+            const texture = this.#device.createTexture({
+                size: { width: picture.width, height: picture.height },
+                format: 'rgba8unorm',
+                usage: TextureUse.TEXTURE_BINDING | TextureUse.COPY_DST,
+            });
+            const group = this.#device.createBindGroup({ layout: this.#layout, entries: [{ binding: 0, resource: texture.createView() }] });
+            data = new DataTexture(texture, group, picture.width, picture.height);
+            this.#entries.set(picture, data);
+            this.#live.add(data);
+        }
+        if (data.version !== picture.version) {
+            data.version = picture.version;
+            // A queue's writeTexture has no row alignment to keep, unlike a copy from a buffer.
+            this.#device.queue.writeTexture({ texture: data.texture }, picture.pixels, { bytesPerRow: picture.width * BYTES_PER_PIXEL },
+                { width: picture.width, height: picture.height });
+            this.#uploaded += data.bytes;
+        }
+        return data;
+    }
+
+    /** Lets go of a data picture's texture: it's no longer drawn. */
+    release(picture : DataPicture) {
+        const data = this.#entries.get(picture);
+        if (data === undefined) return;
+        this.#entries.delete(picture);
+        this.#live.delete(data);
+        data.texture.destroy();
+    }
+
+    reset() {
+        for (const data of this.#live) data.texture.destroy();
+        this.#live.clear();
+        this.#entries = new WeakMap();
+    }
+}

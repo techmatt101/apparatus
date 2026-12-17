@@ -22,13 +22,22 @@ Sources sit at the package root, because asc ignores `package.json`: the folders
 | `contract/` | Dialect records both sides share: `math/` (easing, the seeded random, in-view and hearing sums), `world/` (the world's measures, tiles, directions, chunk and door records, chunk events, rooms), `frame/` (the frame core, sprite lists and their numbers), `host/` (`SimHostCore`, the wire), `input/`, `effects/` |
 | `sim/` | The dialect core: `core/` (entities, components, systems, levels), `world/` (tile maps, chunk streaming and chunks made ahead, solid tiles, rays, paths), `view/` (the camera), `input/`, `doors/`, `geometry/`, `util/` (signals, claims, tunables, pools, timers, stable sorting...), `save/` (the save writer, and `saveJson.ts`, its host side), `game/` (`FeatureCore`, `EffectLog`, `ScreenTaps`), `host/` (`LocalHostCore`, the wasm `WireWriter`), `testing/` (closures for tests) |
 | `runtime/` | TypeScript that runs a game's wasm build on the page: `WasmHost` (its step, sprites read in place, garbage collected between frames, its chunk worker), `WireReader`, `ChunkWorker` and its messages, and `makerWorker.ts` (a chunk worker's loop, `runMakerWorker(instantiate)`) |
-| `client/` | Not yet moved in (Phase 3): the draw list and its WebGPU executor, the picture pipeline and paint worker, floors, input devices, audio, the platform |
+| `client/` | TypeScript, WebGPU only, not the dialect: `render/` (the `Renderer`, the draw list in `render/draw/`, its WebGPU executor in `render/gpu/` with its shaders as `.wgsl.ts` modules, textures, the canvas pool, `TextPictures`, `GlyphSet`, `ArtSprite`, the sprite cache, `PictureGate`, `Painters<F>`), `paint/` (picture requests, the art registry, picture records, the paint service and `runPaintWorker`, the store, the supply, fonts in the worker), `chunks/` (floor streaming: `ChunkBitmaps<L>`, `FloorSource<L>`), `testing/` (the draw log a game's draw-list golden hashes, fake and logging canvases). Input, audio, the platform, the shell and debug views are still to come |
 | modules | `mapgen/sim/` (generation kernels, `asciiChunks`, chunk fixtures), `nav/sim/` (`Route`, stuck watchers, sweeps, `SpotFinder`), `pickups/sim/`, `throwables/sim/` (`FlyingProps`), `characters/sim/` (`CharacterAnimator`, the character factory). More to come with the client |
 | `tools/` | `asc/` (the wasm build, `buildWasm`; `checkAsc`; `lib/engineMath.ts`, the Math every build uses), `vite/` (the Vite plugin), `lint/` (the import and dialect scanners, the layers check, the engine's layers table and its two oxlint plugins) |
 
-Pathfinding stays in `sim/world/` (the tile map uses it), the doors in `sim/doors/` (the component directory holds the
-door's slot) and saving in `sim/save/` (`FeatureCore` writes through it): core may not import a module, so these are
-core until the seams that use them are cut.
+**Core and modules.** Core is `dialect/`, `contract/`, `sim/`, `runtime/` and `client/`: every game has all of it, and
+none of it imports a module. A module (`mapgen/`, `nav/`, `pickups/`, `throwables/`, `characters/`, and more to come)
+is optional: it has the `sim/`, `contract/` and `client/` halves it needs, imports core and, sparingly, another module,
+and a game that leaves it out still builds. Three things the plan had as modules are core today, because core itself
+uses them: pathfinding (`sim/world/pathfinding.ts`: the tile map uses it), the doors (`sim/doors/`: the component
+directory holds the door's slot) and saving (`sim/save/`: `FeatureCore` writes through `SaveWriter`). They become
+modules only when those seams are cut.
+
+**Singletons.** `client/` keeps some state per module (the art registry, picture records, the sprite cache, the
+resolution, `PictureGate`, a game's `TextPictures` and glyph sets): a page or a worker must load one copy of the engine.
+It does as long as the game imports it by the one spelling, `apparatus/<path>`, through the one link; no Vite
+`dedupe` or `preserveSymlinks` setting is needed.
 
 ## Checks
 
@@ -82,3 +91,13 @@ core until the seams that use them are cut.
   table can say which of the engine each folder may use.
 - The game owns its worker entry files and dev pages, each a thin file calling engine functions: its chunk worker is
   `runMakerWorker(instantiate)` with its own `virtual:<game>-wasm`.
+
+## Before publishing
+
+The engine is used today as a path (`file:../apparatus`), and some of it relies on that:
+
+- Its tools (`tools/asc`, `tools/vite`, `tools/lint`) are `.ts` files that Node runs by stripping their types. Node does
+  that only for a file outside `node_modules`: it works because the link's real path is outside. A published package
+  would need them compiled to JavaScript, or a loader.
+- `exports` maps every `apparatus/<path>` to `<path>.ts`: a game compiles the engine's sources itself (asc needs them as
+  sources anyway). A published package would keep that, but should say which paths are its API.
