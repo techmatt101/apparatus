@@ -179,7 +179,7 @@ function lineOf(list : DrawList, i : number, names : FrameNames | null) : string
         case Op.UNCLIP:
             return 'unclip';
         case Op.CUSTOM:
-            return `custom ${logNumber(list.number(i, CustomAt.KIND))} ${list.payload(i).logLine()}`;
+            return `custom ${logNumber(list.number(i, CustomAt.KIND))} ${list.logLine(i)}`;
     }
 }
 

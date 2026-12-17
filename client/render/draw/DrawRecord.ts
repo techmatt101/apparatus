@@ -151,7 +151,7 @@ export enum SideAt {
 export enum ClipAt { LEFT = At.FIRST, TOP, WIDTH, HEIGHT }
 
 /** CUSTOM: which kind of step (the payload is the side entry). */
-export enum CustomAt { KIND = At.FIRST }
+export enum CustomAt { KIND = At.FIRST, LOG_LINE }
 
 /** FILL: its colour. */
 export enum FillAt { COLOUR = ShapeAt.COLOUR_0 }

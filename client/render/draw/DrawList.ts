@@ -41,7 +41,7 @@ import { Space } from './Space';
 export type Picture = Texture | DrawTarget | HeldPicture | DataPicture;
 
 /** What the side table holds: whatever a command needs that isn't a number. */
-type SideEntry = Picture | DataPicture | CustomPayload;
+type SideEntry = Picture | DataPicture | CustomPayload | string;
 
 /** The options every command has. */
 export interface Edit {
@@ -754,13 +754,16 @@ export class DrawList {
     /**
      * A step a module draws itself, here in the frame's order: `kind` says which module's (the executor is extended with one for
      * each kind it plays: `GpuExecutor.extend`), `payload` what it needs this frame. Said outside any target and push; what it
-     * draws and where (its own targets, or the frame so far) is its own.
+     * draws and where (its own targets, or the frame so far) is its own. Its log line (`payload.logLine()`) is read here, as
+     * the step is recorded, and kept with it: a payload filled again for a later frame never changes what this list's log says.
      */
     custom(kind : number, payload : CustomPayload) {
         if (this.#space === Space.TARGET) throw new Error('A custom step inside a target');
         if (this.#depth > 0) throw new Error('Pop every push before a custom step');
         const offset = this.#add(Op.CUSTOM, payload);
-        this.#records.numbers[offset + CustomAt.KIND] = kind;
+        const numbers = this.#records.numbers;
+        numbers[offset + CustomAt.KIND] = kind;
+        numbers[offset + CustomAt.LOG_LINE] = this.#addSide(payload.logLine());
     }
 
     // --- Reading ---------------------------------------------------------------------------------------------------------------------
@@ -801,6 +804,12 @@ export class DrawList {
     payload(i : number) : CustomPayload {
         if (this.op(i) !== Op.CUSTOM) throw new RangeError(`Command ${i} is no custom step`);
         return this.#sideEntry(this.number(i, At.SIDE)) as CustomPayload;
+    }
+
+    /** A custom step's log line, as its payload said it when the step was recorded. */
+    logLine(i : number) : string {
+        if (this.op(i) !== Op.CUSTOM) throw new RangeError(`Command ${i} is no custom step`);
+        return this.#sideEntry(this.number(i, CustomAt.LOG_LINE)) as string;
     }
 
     /** A sprite's mask (`SpriteEdit.greyBy`), or null for none. */

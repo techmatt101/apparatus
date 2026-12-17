@@ -15,7 +15,7 @@ const LIGHTS = 7;
 const GREY : GreyLook = { weights: [0.3, 0.6, 0.1], shade: 1, backing: 0, tint: [0, 0, 0] };
 
 class Lights implements CustomPayload {
-    constructor(readonly count : number) {}
+    constructor(public count : number) {}
 
     logLine() : string {
         return `lights ${this.count}`;
@@ -51,6 +51,20 @@ describe('a custom step', () => {
         list.custom(LIGHTS, payload);
         expect(list.payload(0)).toBe(payload);
         expect(drawLog(list)).toEqual(['custom 7 lights 3']);
+    });
+
+    it('logs the line its payload said when the step was recorded, though the payload is filled again for a later frame', () => {
+        const payload = new Lights(3);
+        const earlier = new DrawList();
+        earlier.custom(LIGHTS, payload);
+        payload.count = 5;
+        const later = new DrawList();
+        later.custom(LIGHTS, payload);
+        expect(drawLog(earlier)).toEqual(['custom 7 lights 3']);
+        expect(drawLog(later)).toEqual(['custom 7 lights 5']);
+        earlier.reset();
+        earlier.custom(LIGHTS, payload);
+        expect(drawLog(earlier)).toEqual(['custom 7 lights 5']);
     });
 
     it('is said outside any target or push', () => {

@@ -343,7 +343,7 @@ const SAMPLES : readonly Sample[] = [
         points: POINTS.length,
     },
     { name: 'clip', add: (list) => list.clipTo(1.5, 2.5, 3.5, 4.5), fields: [At.OP, ...range(ClipAt.LEFT, ClipAt.HEIGHT)] },
-    { name: 'custom', add: (list) => list.custom(3, { logLine: () => 'lights 2' }), fields: [At.OP, CustomAt.KIND] },
+    { name: 'custom', add: (list) => list.custom(3, { logLine: () => 'lights 2' }), fields: [At.OP, CustomAt.KIND, CustomAt.LOG_LINE] },
     {
         name: 'unclip',
         add: (list) => {
@@ -423,6 +423,7 @@ describe('what the log knows of the list', () => {
               "fanOf",
               "fill",
               "glow",
+              "logLine",
               "mask",
               "matrices",
               "number",
@@ -451,6 +452,7 @@ describe('what the log knows of the list', () => {
             ],
             "customAt": [
               "KIND=6",
+              "LOG_LINE=7",
             ],
             "effects": [
               "GREY=0",
