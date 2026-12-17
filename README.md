@@ -24,7 +24,7 @@ Sources sit at the package root, because asc ignores `package.json`: the folders
 | `runtime/` | TypeScript that runs a game's wasm build on the page: `WasmHost` (its step, sprites read in place, garbage collected between frames, its chunk worker), `WireReader`, `ChunkWorker` and its messages, and `makerWorker.ts` (a chunk worker's loop, `runMakerWorker(instantiate)`) |
 | `client/` | TypeScript, WebGPU only, not the dialect: `render/` (the `Renderer`, the draw list in `render/draw/`, its WebGPU executor in `render/gpu/` with its shaders as `.wgsl.ts` modules, textures, the canvas pool, `TextPictures`, `GlyphSet`, `ArtSprite`, the sprite cache, `PictureGate`, `Painters<F>`), `paint/` (picture requests, the art registry, picture records, the paint service and `runPaintWorker`, the store, the supply, fonts in the worker, `picturesPaintedHere` for dev pages and tests), `chunks/` (floor streaming: `ChunkBitmaps<L>`, `FloorSource<L>`), `testing/` (the draw log a game's draw-list golden hashes, fake and logging canvases), `audio/` (`AudioMixer`, `MusicLayer`, `musicLoop`; a fake Web Audio for tests), `platform/` (`haptics`, `storedFlag`, `screenEdges`, `screenSize`), `input/` (keyboard and mouse, touch, the key map, filling a game's `InputTarget` by its own table of actions; test support with a `TestAction` table), `shell/` (`GameShell`, the page round a game's host, and its `GameLoop`; `Curtain` and `CurtainLayer`, `LoadingScreen` with a game's words, `BetweenFrames`), `debug/` (`DebugOverlay<F>` over a game's `DebugLayers<F>`, `HitchMeter`), `poses/` (what a pose is: `Pose<F, S>`, `PoseFigure`, `POSE_X`/`POSE_Y`), `devPages/` (`runDrawGallery`, `runPainterGallery`, `runPaintCheck`: a game's dev pages are thin files handing these its own), and `chunks/floorInView` |
 | modules | `particles/client/` (`ParticleSystem`), `mapgen/sim/` (generation kernels, `asciiChunks`, chunk fixtures), `nav/sim/` (`Route`, stuck watchers, sweeps, `SpotFinder`), `pickups/sim/`, `throwables/sim/` (`FlyingProps`), `characters/sim/` (`CharacterAnimator`, the character factory). More to come with the client |
-| `tools/` | `asc/` (the wasm build, `buildWasm`; `checkAsc`; `lib/engineMath.ts`, the Math every build uses), `vite/` (the Vite plugin), `lint/` (the import and dialect scanners, the layers check, the engine's layers table and its two oxlint plugins) |
+| `tools/` | `asc/` (the wasm build, `buildWasm`; `checkAsc`; `lib/engineMath.ts`, the Math every build uses), `vite/` (the Vite plugin), `lint/` (the import and dialect scanners, the layers check, the engine's layers table and its two oxlint plugins), `drawShots/` (`runDrawShots`: a game's pages and scenarios screenshot in headless Chrome and compared with an earlier run; `chrome.mjs`, `png.mjs`, `harness.js`), `paintCheck/` (`runPaintCheckTool`: a game's paint check page run in headless Chrome) |
 
 **Core and modules.** Core is `dialect/`, `contract/`, `sim/`, `runtime/` and `client/`: every game has all of it, and
 none of it imports a module. A module (`mapgen/`, `nav/`, `pickups/`, `throwables/`, `characters/`, `particles/`, and more to come)
@@ -91,6 +91,17 @@ It does as long as the game imports it by the one spelling, `apparatus/<path>`, 
   table can say which of the engine each folder may use.
 - The game owns its worker entry files and dev pages, each a thin file calling engine functions: its chunk worker is
   `runMakerWorker(instantiate)` with its own `virtual:<game>-wasm`.
+- **Seeing it drawn.** `apparatus/tools/drawShots/drawShots.mjs` is run from a thin script of the game's
+  (`await runDrawShots(config)`): its draw gallery and painter gallery pages (the `runDrawGallery` and
+  `runPainterGallery` pages), the games it shoots on a fixed frame, how its page shows the game (an expression for when
+  it is ready, and one for the game: its `gpu`, `frame` and `hitches`), the page's own pieces to hide, and its
+  scenarios. A scenario is `{ name, path, play(driver) }`, `play` driving the page through the driver (`eval`, `step`,
+  `key`, `loseDevice`, `shot`); `stepsPlayer(steps, actions)` makes one from a list of steps, with the game's own steps
+  as `actions`. It starts no server; every browser it starts is headless and muted. `--against <earlier run>` compares
+  each picture with the earlier one's; `--keep-going` reports a part that throws and goes on to the next. It does not
+  wait for the camera to reach its target before a shot: Cake Adventure's shots are taken with the camera still
+  easing, and waiting would change them. `apparatus/tools/paintCheck/paintCheck.mjs` likewise
+  (`await runPaintCheckTool({ command, page })`) runs the game's paint check page (`runPaintCheck`).
 
 ## Writing a game on the shell
 

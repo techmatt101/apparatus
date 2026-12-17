@@ -5,6 +5,7 @@
   "description": "An engine for top-down 2D games: a simulation in the AssemblyScript dialect, compiled to WebAssembly, drawn with WebGPU.",
   "type": "module",
   "exports": {
+    "./tools/*.mjs": "./tools/*.mjs",
     "./*": "./*.ts"
   },
   "scripts": {
