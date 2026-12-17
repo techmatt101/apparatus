@@ -8,8 +8,8 @@ export const HEARING_MARGIN : number = TILE_SIZE;
 const CARRY = 0.5;
 
 /**
- * How loud something happening at `point` is to Bubu, from 0 (silent) to 1 (full volume),
- * given the part of the house on screen. On screen it's full volume; off screen it fades with
+ * How loud something happening at `point` is to the player, from 0 (silent) to 1 (full volume),
+ * given the part of the world on screen. On screen it's full volume; off screen it fades with
  * the distance past the edge, and is silent from about half a screen's width beyond it.
  *
  * @param reach For a sound meant to be heard from out of sight (a hidden friend calling): it

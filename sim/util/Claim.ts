@@ -14,7 +14,7 @@ export abstract class Taker<T> extends HasPriority {
 }
 
 /**
- * Something is about to happen that someone may take over (a cake about to fall, a snatch about to
+ * Something is about to happen that someone may take over (a thing about to fall, a snatch about to
  * land, a swing). The owner asks; the first taker to return true deals with it, and the owner skips
  * its usual. Takers are asked lowest priority number first (as in Prioritised), then in the order
  * they joined. Only the winner may have side effects: a taker that says no must leave everything as

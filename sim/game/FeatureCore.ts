@@ -2,7 +2,7 @@ import { SaveValue, SaveWriter } from '../save/SaveWriter';
 
 /**
  * The engine's part of one game mechanic: the hooks a world calls on each of its features, in feature order. A game's
- * own feature class extends it with what the game's frame, shell and saves need (Cake Adventure's `Feature`: what it
+ * own feature class extends it with what the game's frame, shell and saves need (say, a `Feature` saying what it
  * describes and draws, its debug entries, the name it is saved under). It holds nothing and makes nothing, so extending
  * it changes no construction, update or draw order. Every hook does nothing unless the feature has one of its own.
  */

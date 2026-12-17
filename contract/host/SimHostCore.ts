@@ -40,7 +40,7 @@ export abstract class SimHostCore<I, F, L> {
 
     /**
      * Whether another instance makes the chunks ahead: while it does, this one makes a chunk itself between frames only
-     * once it's about to be wanted and still hasn't come (and the table cakes' plans it's asked for, not at all).
+     * once it's about to be wanted and still hasn't come (and plans a game keeps to its own instance, not at all).
      */
     abstract madeElsewhere(isOn : bool) : void;
 

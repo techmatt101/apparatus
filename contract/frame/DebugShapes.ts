@@ -50,8 +50,8 @@ export class DebugZombieView {
 /**
  * What the debug view draws this frame (`frame.debug`): filled only while the debug view is on (the app
  * says so: `FrameBuilder.describesDebug`), so a world nobody's debugging pays nothing for it. Every
- * collision body that's on, where Bubu stands and the way she faces (her rotan's own record is
- * `frame.views.bubu.rotan`), each zombie's mood, and the counts for the stats box.
+ * collision body that's on, where the player stands and the way they face, each chaser's mood (`zombies`), and
+ * the counts for the stats box.
  */
 export class DebugShapes {
     /** Filled this frame: nothing else here is to be read while it isn't. */
@@ -59,7 +59,7 @@ export class DebugShapes {
     /** How many of `bodies` this frame has, in the level's order. */
     bodyCount : number = 0;
     bodies : DebugBodyView[] = [];
-    /** Where Bubu stands, and the way she faces. */
+    /** Where the player stands, and the way they face. */
     playerX : number = 0;
     playerY : number = 0;
     playerFacing : number = 0;
@@ -69,6 +69,6 @@ export class DebugShapes {
     /** How many entities there are, and how many of them are about. */
     entities : number = 0;
     activeEntities : number = 0;
-    /** How much what she carries tempts the zombies, 0 to 1. */
+    /** How much what the player carries tempts the chasers, 0 to 1. */
     heat : number = 0;
 }

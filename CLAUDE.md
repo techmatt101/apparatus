@@ -9,10 +9,18 @@ guards are the proof that nothing changed: its generation, play, save and draw-l
 `tools/drawShots --against` the baseline in `.baselines/cake/` (on this disk only). None is ever regenerated or edited
 to pass. Class names, `Entity.type` strings and `ChunkData`/`ChunkDoor` field names and defaults are frozen.
 
+## Commands
+
+- `npm test`, `npm run check-asc`, `npm run lint`, `npx tsc`: all must pass before a commit (README, "Checks").
+- Then, in `../shauni`: `npm run check -- --all`, `npm run lint`, `npm run check:wasm` (whose one known failure, house
+  2024 at step 2274, is the baseline's), `npm run build`. Commit here first, then the matching commit there naming
+  this one.
+
 ## Rules
 
 1. **Imports.** Engine files import each other by relative path. Games import the engine only as `apparatus/<path>`.
-   No tsconfig `paths`, no Vite alias, no barrel files or re-exports.
+   No tsconfig `paths`, no Vite alias, no barrel files or re-exports. The engine's layers table is
+   `tools/lint/engineLayers.ts`, held by `npm run lint`.
 2. **Layers.** Core (`dialect/`, `contract/`, `sim/`, `runtime/`, `client/`) never imports an optional module; a module
    imports core and, sparingly, other modules. `contract/` imports only `contract/`; `sim/` imports `sim/` and
    `contract/`; `client/` imports `client/` and `contract/`. Nothing in the engine names a game.

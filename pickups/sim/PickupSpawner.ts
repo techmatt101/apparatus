@@ -83,7 +83,7 @@ export class PickupSpawner<T, D extends ChunkData = ChunkData> {
 
     /**
      * Takes a pickup off the floor without the player collecting it (someone else grabs it, say). Returns what it was, or
-     * `none` if it's already gone (the caller's "nothing" for its sort of pickup, such as NO_CAKE).
+     * `none` if it's already gone (the caller's "nothing" for its sort of pickup).
      */
     take(pickup : Entity, none : T) : T {
         if (!pickup.active || !this.variantOf.has(pickup)) return none;
