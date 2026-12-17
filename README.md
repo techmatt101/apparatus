@@ -139,6 +139,16 @@ its own. Cake Adventure (`shauni/src/cake`) is the full example; the paths below
   (`app/wasm/WasmSim.ts`), the tests' a `SimHostCore` over a `LocalHostCore` running the same rules as TypeScript
   (`sim/host/LocalSim.ts`). A step-by-step comparison of the two (`app/wasm/differential.test.ts`) is the proof they
   agree.
+- **Game slots.** A game's and its modules' components sit in the game's own slots on an entity
+  (`components.game`, a subclass of `GameSlots`, `sim/core/components/GameSlots.ts`) with a typed field for each kind
+  it has, read with one downcast. A module's component goes in through `components.toGameSlot(this)` from its `build`,
+  answered by the game's `take` (by `instanceof`); a module that reads a slot names the slots it needs as an interface
+  the game's subclass implements, and takes a `SlotsOf<ItsSlots>` the game writes. A numeric `Entity.kind` (the game's
+  own enum) sits beside the frozen `type` string.
+- **Debug shapes.** `Component.drawDebug(debug)` and `Entity.drawDebug(debug)` fill a `DebugShapeList`
+  (`contract/frame/DebugShapeList.ts`: circles, dots, boxes, lines, cones, markers and labels in world units, each in a
+  colour and alpha) when the game's debug view is on; the client draws it with `drawDebugShapes(ctx, shapes)`
+  (`client/debug/DebugOverlay.ts`) from its `DebugLayers.drawWorld`.
 - **Workers.** The game owns each worker's entry file, a thin file that loads the prelude first, then what it needs,
   then calls the engine: its chunk worker is `runMakerWorker(instantiate)` (`runtime/makerWorker.ts`) with its own
   `virtual:<game>-wasm` (`app/wasm/makerWorker.ts`); its paint worker loads every art module, then

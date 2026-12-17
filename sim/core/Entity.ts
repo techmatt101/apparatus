@@ -5,6 +5,7 @@ import { Point } from '../geometry/Point';
 import { IUpdate } from './IUpdate';
 import { Positioned } from './Positioned';
 import { markReleased, Poolable } from '../util/Pool';
+import { DebugShapeList } from '../../contract/frame/DebugShapeList';
 
 let nextEntityId : number = 1;
 
@@ -20,6 +21,8 @@ export function restartEntityIds() : void {
 export class Entity extends Poolable implements IUpdate, Positioned {
     id : number = nextEntityId++;
     type : string;
+    /** What it is, as a number of the game's own (an enum of its kinds): beside `type`, for a game that tells its kinds apart by number. 0 if not said. */
+    kind : i32 = 0;
     pos : Point;
     geometry : Box;
     /** Its components by kind, each null if it has none: `entity.components.movement`. */
@@ -28,9 +31,10 @@ export class Entity extends Poolable implements IUpdate, Positioned {
 
     private componentList : Component[] = [];
 
-    constructor(type : string, pos : Point, geometry : Box) {
+    constructor(type : string, pos : Point, geometry : Box, kind : i32 = 0) {
         super();
         this.type = type;
+        this.kind = kind;
         this.geometry = geometry;
         this.pos = pos;
         geometry.pos = pos;
@@ -61,6 +65,15 @@ export class Entity extends Poolable implements IUpdate, Positioned {
         const componentList = this.componentList;
         for (let i = 0; i < componentList.length; i++) {
             componentList[i].reset();
+        }
+    }
+
+    /** Has each of its active components say what the debug view shows of it (Component.drawDebug). Nothing while it's inactive. */
+    drawDebug(debug : DebugShapeList) : void {
+        if (!this.active) return;
+        const componentList = this.componentList;
+        for (let i = 0; i < componentList.length; i++) {
+            if (componentList[i].active) componentList[i].drawDebug(debug);
         }
     }
 

@@ -6,6 +6,40 @@ import { Entity, isOn } from './Entity';
 import { Box } from '../geometry/Box';
 import { Point } from '../geometry/Point';
 import { poolOf } from '../testing/roles';
+import { GameSlots, SlotsOf } from './components/GameSlots';
+import { DebugShapeKind, DebugShapeList } from '../../contract/frame/DebugShapeList';
+
+/** A module's component: it goes in the game's slot for it. */
+class Glow extends Component {
+    build(components : ComponentDirectory) {
+        components.toGameSlot(this);
+    }
+
+    drawDebug(debug : DebugShapeList) {
+        debug.use(0xffcc00).circle(1, 2, 3);
+    }
+}
+
+/** What a module that reads glows asks of a game's slots. */
+interface GlowSlots {
+    glow : Glow | null;
+}
+
+class TestSlots extends GameSlots implements GlowSlots {
+    glow : Glow | null = null;
+    taken = 0;
+
+    take(component : Component) {
+        this.taken++;
+        if (component instanceof Glow) this.glow = component;
+    }
+}
+
+class TestGlowSlots extends SlotsOf<GlowSlots> {
+    of(components : ComponentDirectory) : GlowSlots {
+        return components.game as TestSlots;
+    }
+}
 
 class Probe extends Component {
     updates : number[] = [];
@@ -97,5 +131,37 @@ describe('Entity', () => {
         subject.reset();
         expect(subject.active).toBe(true);
         expect(probe.resets).toBe(1);
+    });
+
+    it('keeps a numeric kind beside its type, 0 if none is said', () => {
+        expect(entity().kind).toBe(0);
+        expect(new Entity('Test', new Point(0, 0, 0), new Box(1, 1), 7).kind).toBe(7);
+    });
+
+    it('puts a module\'s component in the game\'s slot for it, where a module reads it through the game\'s SlotsOf', () => {
+        const subject = entity();
+        const slots = subject.components.game = new TestSlots();
+        const glow = subject.addComponent(new Glow());
+        expect(slots.glow).toBe(glow);
+        expect(new TestGlowSlots().of(subject.components).glow).toBe(glow);
+        subject.build();
+        expect(slots.taken).toBe(2);
+    });
+
+    it('cannot take a module\'s component with no game slots', () => {
+        expect(() => entity().addComponent(new Glow())).toThrow();
+    });
+
+    it('has its active components say what the debug view shows, and none while it is inactive', () => {
+        const subject = entity();
+        subject.components.game = new TestSlots();
+        subject.addComponent(new Glow());
+        const debug = new DebugShapeList();
+        subject.drawDebug(debug);
+        expect(debug.count).toBe(1);
+        subject.active = false;
+        subject.drawDebug(debug);
+        expect(debug.count).toBe(1);
+        expect(debug.numbers[0]).toBe(DebugShapeKind.CIRCLE);
     });
 });

@@ -1,5 +1,71 @@
 import { context2d } from '../render/canvas2d';
 import type { TextureLookup } from '../render/Texture';
+import { DebugShapeAt, DebugShapeKind, type DebugShapeList } from '../../contract/frame/DebugShapeList';
+
+const FULL_TURN = Math.PI * 2;
+const HEX = 16;
+const COLOUR_DIGITS = 6;
+const LABEL_FONT = '11px monospace';
+
+function cssColour(colour : number) : string {
+    return `#${Math.round(colour).toString(HEX).padStart(COLOUR_DIGITS, '0')}`;
+}
+
+/**
+ * Draws a sim's debug shapes (DebugShapeList) in world units, under whatever transform `ctx` has (`DebugLayers.drawWorld`'s),
+ * each in its colour and alpha, lines `lineWidth` wide: circles, boxes, lines, cones and markers stroked, dots filled,
+ * labels written.
+ */
+export function drawDebugShapes(ctx : CanvasRenderingContext2D, shapes : DebugShapeList, lineWidth = 1) {
+    ctx.save();
+    ctx.lineWidth = lineWidth;
+    ctx.font = LABEL_FONT;
+    for (let i = 0; i < shapes.count; i++) {
+        const colour = cssColour(shapes.numberAt(i, DebugShapeAt.COLOUR));
+        ctx.globalAlpha = shapes.numberAt(i, DebugShapeAt.ALPHA);
+        ctx.strokeStyle = colour;
+        ctx.fillStyle = colour;
+        const a = shapes.numberAt(i, DebugShapeAt.A), b = shapes.numberAt(i, DebugShapeAt.B), c = shapes.numberAt(i, DebugShapeAt.C);
+        const d = shapes.numberAt(i, DebugShapeAt.D), e = shapes.numberAt(i, DebugShapeAt.E);
+        const kind : DebugShapeKind = shapes.numberAt(i, DebugShapeAt.KIND);
+        ctx.beginPath();
+        switch (kind) {
+            case DebugShapeKind.CIRCLE:
+                ctx.arc(a, b, c, 0, FULL_TURN);
+                ctx.stroke();
+                break;
+            case DebugShapeKind.DOT:
+                ctx.arc(a, b, c, 0, FULL_TURN);
+                ctx.fill();
+                break;
+            case DebugShapeKind.BOX:
+                ctx.strokeRect(a, b, c, d);
+                break;
+            case DebugShapeKind.LINE:
+                ctx.moveTo(a, b);
+                ctx.lineTo(c, d);
+                ctx.stroke();
+                break;
+            case DebugShapeKind.CONE:
+                ctx.moveTo(a, b);
+                ctx.arc(a, b, c, d, e);
+                ctx.closePath();
+                ctx.stroke();
+                break;
+            case DebugShapeKind.MARKER:
+                ctx.moveTo(a - c / 2, b - c / 2);
+                ctx.lineTo(a + c / 2, b + c / 2);
+                ctx.moveTo(a + c / 2, b - c / 2);
+                ctx.lineTo(a - c / 2, b + c / 2);
+                ctx.stroke();
+                break;
+            case DebugShapeKind.LABEL:
+                ctx.fillText(shapes.labels[c], a, b);
+                break;
+        }
+    }
+    ctx.restore();
+}
 
 /** What a game's debug view draws, over the world and then over the screen, from its frame `F`. */
 export interface DebugLayers<F> {
