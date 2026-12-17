@@ -74,3 +74,13 @@ describe('a companion plane', () => {
         // The atlas's: picture, plane, picture; the big one's own texture: picture, plane.
     });
 });
+
+describe('the executor\'s picture gate', () => {
+    it('is every picture ready until a supply is given, and the supply once it is, read back as given', () => {
+        const executor = new GpuExecutor(fakeGpuDevice(10, 10).device, { weights: [0.3, 0.6, 0.1], shade: 1, backing: 0, tint: [0, 0, 0] });
+        expect(executor.pictures.isReady(painted(2, 2, false))).toBe(true);
+        const supply = { isReady: () => false, baseOf: () => null };
+        executor.pictures = supply;
+        expect(executor.pictures).toBe(supply);
+    });
+});

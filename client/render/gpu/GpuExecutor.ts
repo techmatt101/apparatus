@@ -552,7 +552,14 @@ export class GpuExecutor implements DrawExecutor {
         return resources;
     }
 
-    /** Says which described textures are ready to draw: the page's picture supply. Until it's given, every one is (and none is found). */
+    /**
+     * Says which described textures are ready to draw: the page's picture supply. Until it's given, every one is (and none is
+     * found). Read back by a game that waits for its pictures before it plays (`isReady` asks for any not come yet).
+     */
+    get pictures() : PictureGate {
+        return this.#gate;
+    }
+
     set pictures(gate : PictureGate) {
         this.#gate = gate;
         this.#resources.gate = gate;
