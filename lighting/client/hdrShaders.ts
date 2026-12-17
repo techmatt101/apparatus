@@ -258,8 +258,9 @@ fn warmGlowMain(@builtin(position) position : vec4f) -> @location(0) vec4f {
 /**
  * A sprite lit by every light, its companion plane's normals shading it per light (turned with it), sampled to the pixel;
  * and in sight (`fragmentInSight`), faded by the soft light's sight. Reads the executor's instances (`InstanceAt`): its
- * corners and matrix to clip space, its part of the picture and layer, its tint (multiplied in, by the tint's alpha), its
- * alpha, whether its picture is straight, the cosine and sine of its turn and whether it has a plane.
+ * corners and matrix to clip space, its part of the picture and layer, its tint (its colour mixed toward the tint by the
+ * tint's alpha, as the executor's own sprites are), its alpha, whether its picture is straight, the cosine and sine of its
+ * turn and whether it has a plane.
  */
 export const LIT_SPRITE_SHADER = `
 @group(1) @binding(0) var picture : texture_2d_array<f32>;
@@ -283,6 +284,7 @@ struct SpriteVertex {
     @builtin(position) position : vec4f,
     @location(0) uv : vec2f,
     @location(1) @interpolate(flat) tint : vec4f,
+    @location(7) @interpolate(flat) alpha : f32,
     @location(2) world : vec2f,
     @location(3) @interpolate(flat) turn : vec2f,
     @location(4) @interpolate(flat) isNormalMapped : f32,
@@ -300,9 +302,8 @@ fn vertexMain(in : Instance) -> SpriteVertex {
     var out : SpriteVertex;
     out.position = vec4f(clip, 0.0, 1.0);
     out.uv = mix(in.q0.xy, in.q0.zw, corner);
-    let multiplied = mix(vec3f(1.0), in.c0.rgb, in.c0.a);
-    let alpha = in.q1.z;
-    out.tint = vec4f(multiplied * alpha, alpha);
+    out.tint = in.c0;
+    out.alpha = in.q1.z;
     out.world = camera.view.xy + pixel / camera.view.z;
     out.turn = in.c2.yz;
     out.isNormalMapped = in.c2.w;
@@ -345,7 +346,8 @@ fn shadedSprite(in : SpriteVertex) -> vec4f {
     if (in.isStraight > 0.5) {
         texel = vec4f(texel.rgb * texel.a, texel.a);
     }
-    let colour = texel * in.tint;
+    let tinted = vec4f(mix(texel.rgb, in.tint.rgb * texel.a, in.tint.a), texel.a);
+    let colour = tinted * in.alpha;
     return vec4f(colour.rgb * normalShade(in), colour.a);
 }
 
