@@ -128,9 +128,11 @@ export class Light extends Component {
 
     /**
      * Its lit area as it was last worked out: a faint ray from where it was worked out to each point, then its outline and a
-     * marker at each point, cyan for a sight light and orange for any other.
+     * marker at each point, cyan for a sight light and orange for any other. Drawn by `LightField.drawDebug` and
+     * `LightingSystem.drawDebug`, not by the entity's own `drawDebug` (a Light draws nothing there), so a game that draws
+     * both its entities and its lights draws each light once, after every entity.
      */
-    drawDebug(debug : DebugShapeList) : void {
+    drawArea(debug : DebugShapeList) : void {
         const area = this.litArea;
         const points = area.polygon.points, floats = area.polygon.floats;
         if (floats < 2) return;

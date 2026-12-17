@@ -48,11 +48,11 @@ export class LightingSystem implements ISystem<Entity> {
         this.receiver.setLights(litLights);
     }
 
-    /** The lights lit in the last step, as `Light.drawDebug` draws them. */
+    /** The lights lit in the last step, as `Light.drawArea` draws them. */
     drawDebug(debug : DebugShapeList) : void {
         const litLights = this.litLights;
         for (let i = 0; i < litLights.length; i++) {
-            litLights[i].drawDebug(debug);
+            litLights[i].drawArea(debug);
         }
     }
 

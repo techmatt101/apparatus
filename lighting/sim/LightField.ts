@@ -62,11 +62,11 @@ export class LightField<D extends ChunkData = ChunkData> extends LightReceiver {
         return points;
     }
 
-    /** Each of its lights' areas, as `Light.drawDebug` draws them. */
+    /** Each of its lights' areas, as `Light.drawArea` draws them. */
     drawDebug(debug : DebugShapeList) : void {
         const lights = this.lights;
         for (let i = 0; i < lights.length; i++) {
-            lights[i].drawDebug(debug);
+            lights[i].drawArea(debug);
         }
     }
 

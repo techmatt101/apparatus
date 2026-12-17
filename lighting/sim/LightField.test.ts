@@ -170,6 +170,18 @@ describe('LightField', () => {
         expect(countLinesFrom(debug, 5, 5)).toBe(other.litArea.polygon.pointCount);
     });
 
+    it('draws a light only through the field, not as one of its entity\'s components, so it is drawn once', () => {
+        const field = new LightField(singleRowMap());
+        const light = new Light(new Vector(0, 0), 900);
+        field.setLights([light]);
+        field.update(1);
+        const debug = new DebugShapeList();
+        light.drawDebug(debug);
+        expect(debug.count).toBe(0);
+        light.drawArea(debug);
+        expect(debug.count).toBe(field.pointCount * 3);
+    });
+
     it('recomputes a cone of light when it is aimed somewhere else, passing its arc along', () => {
         const tileMap = singleRowMap();
         const field = new LightField(tileMap);
