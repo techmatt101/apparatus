@@ -93,11 +93,14 @@ export class DebugOverlay<F> {
         this.fit(game);
     }
 
-    /** Exactly over the game's canvas: the same pixels and the same size on the page. */
+    /** Exactly over the game's canvas: the same pixels, the same size and the same place on the page. */
     fit(game : HTMLCanvasElement) {
         const canvas = this.#canvas;
         canvas.width = game.width;
         canvas.height = game.height;
+        const box = game.getBoundingClientRect();
+        canvas.style.left = `${box.left}px`;
+        canvas.style.top = `${box.top}px`;
         canvas.style.width = game.style.width;
         canvas.style.height = game.style.height;
     }
