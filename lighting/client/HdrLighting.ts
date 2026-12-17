@@ -7,7 +7,8 @@ import type { GpuExecutor } from '../../client/render/gpu/GpuExecutor';
 import { BufferUse, ShaderStage, TextureUse } from '../../client/render/gpu/gpuFlags';
 import type { LookLayouts, SpriteLook } from '../../client/render/gpu/SpriteLook';
 import { BLUR_SHADER, COMPOSITE_SHADER, FAN_SHADER, LIT_SPRITE_SHADER, lightsAt, MEMORY_SHADER } from './hdrShaders';
-import { LIGHT_FLOATS, type LightFrame, MEMORY_FLOATS, VERTEX_FLOATS } from './LightFrame';
+import { LIGHT_FLOATS, MEMORY_FLOATS, VERTEX_FLOATS } from '../contract/lightLayout';
+import type { LightFrame } from './LightFrame';
 
 /*
  * Lighting in high dynamic range, drawn by the GPU as steps and looks of its own (the executor's renderer hooks):
