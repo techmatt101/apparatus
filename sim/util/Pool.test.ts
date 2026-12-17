@@ -47,6 +47,23 @@ describe('Pool', () => {
         expect(built).toBe(3);
     });
 
+    it('hands out released objects before building more', () => {
+        let built = 0;
+        const pool = poolOf(() => {
+            built++;
+            return new Pooled();
+        });
+        const [first, second, third] = [pool.acquire(), pool.acquire(), pool.acquire()];
+        first.available = true;
+        second.available = true;
+        third.available = true;
+        pool.acquire();
+        pool.acquire();
+        pool.acquire();
+        expect(built).toBe(3);
+        expect(pool.getSize()).toBe(3);
+    });
+
     it('by default hands back the latest built of those released, whatever order they came back in', () => {
         const pool = poolOf(() => new Pooled());
         const [first, second, third] = [pool.acquire(), pool.acquire(), pool.acquire()];

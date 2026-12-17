@@ -126,6 +126,19 @@ describe('Camera', () => {
         expect(camera.pos.y).toBeCloseTo(-2000, 0);
     });
 
+    it('eases towards its target once per update without ever overshooting, when told to follow so', () => {
+        const camera = cameraAt(0, 0);
+        camera.followsOncePerUpdate = true;
+        camera.setTarget(new Vector(500, -2000));
+        for (let frame = 0; frame < 50; frame++) {
+            camera.update(1);
+            expect(camera.pos.x).toBeLessThanOrEqual(500);
+            expect(camera.pos.y).toBeGreaterThanOrEqual(-2000);
+        }
+        expect(camera.pos.x).toBeCloseTo(500, 0);
+        expect(camera.pos.y).toBeCloseTo(-2000, 0);
+    });
+
     describe('follows at the same pace whatever the frame rate', () => {
         const FRAME_60HZ = 1 / 6, FRAME_120HZ = 1 / 12, FRAME_30HZ = 1 / 3;
 

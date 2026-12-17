@@ -78,6 +78,17 @@ describe('TileMap', () => {
         expect(count).toBeGreaterThan(0);
     });
 
+    it('lists the loaded chunks near a point, so their wall corners can be checked', () => {
+        // Four chunks, a room over all of them; their shared corner the point asked about.
+        const wall = '#'.repeat(CHUNK_TILES * 2);
+        const tileMap = new TileMap(chunksFromRows([wall, ...Array.from({ length: CHUNK_TILES * 2 - 2 }, () => `#${'.'.repeat(CHUNK_TILES * 2 - 2)}#`), wall]));
+        const nearby = tileMap.chunksNear(CHUNK_SIZE, CHUNK_SIZE, 400);
+        expect(nearby.length).toBe(4);
+        let corners = 0;
+        for (let i = 0; i < nearby.length; i++) corners += nearby[i].corners.length / 2;
+        expect(corners).toBeGreaterThan(0);
+    });
+
     it('finds the same open floor and the same random spot into what the caller holds, reusing it', () => {
         const tileMap = new TileMap(chunksFromRows(bigRoom));
         const centre = { x: CHUNK_SIZE / 2, y: CHUNK_SIZE / 2 };

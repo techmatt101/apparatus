@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createRandom, hashCoords2, hashCoords3, randomInt } from './random';
+import { createRandom, hashCoords2, hashCoords3, hashCoords4, randomInt, Random } from './random';
 
 describe('hashCoords', () => {
     it('is deterministic and sensitive to every input and its order', () => {
@@ -7,6 +7,11 @@ describe('hashCoords', () => {
         expect(hashCoords3(1, 2, 3)).not.toBe(hashCoords3(1, 2, 4));
         expect(hashCoords3(1, 2, 3)).not.toBe(hashCoords3(3, 2, 1));
         expect(hashCoords2(-1, 0)).not.toBe(hashCoords2(1, 0));
+    });
+
+    it('hashes four coordinates to the same numbers as before, including negative and extreme ones', () => {
+        expect(hashCoords4(1234, 3, 5, -7)).toBe(2509356761);
+        expect(hashCoords4(-1, 0, 2147483647, -2147483648)).toBe(3818763339);
     });
 
     it('returns an unsigned 32-bit integer', () => {
@@ -37,6 +42,20 @@ describe('createRandom', () => {
         for (let i = 0; i < buckets.length; i++) {
             expect(buckets[i]).toBeGreaterThan(800);
         }
+    });
+});
+
+describe('Random', () => {
+    it('produces the same stream as it always has', () => {
+        const random = new Random(1);
+        expect(random.next()).toBe(0.62707394058816135);
+        expect(random.next()).toBe(0.0027357211802154779);
+        expect(random.next()).toBe(0.52744703995995224);
+    });
+
+    it('rolls whole numbers inside an inclusive range', () => {
+        const random = new Random(42);
+        expect([random.int(4, 9), random.int(4, 9), random.int(4, 9), random.int(4, 9), random.int(4, 9)]).toEqual([7, 6, 9, 8, 5]);
     });
 });
 
