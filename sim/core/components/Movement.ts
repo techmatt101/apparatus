@@ -12,8 +12,15 @@ export class Movement extends Component {
     mass : number = 1;
     direction : Vector  = new Vector(0, 0);
     stepStart : Vector = new Vector(0, 0);
+    /**
+     * Whether any push at all is full speed (half a stick moves as fast as a whole one): the direction is taken at
+     * length 1 (none stays still) and left as it was set, for whoever sets it once and lets it be. Off, a direction
+     * shorter than 1 moves slower, and the step is left in `direction`.
+     */
+    normalises : boolean = false;
 
     private pos : Point;
+    private step : Vector = new Vector(0, 0);
 
     constructor(pos : Point, speed : number = 5, friction : number = 0) {
         super();
@@ -25,6 +32,10 @@ export class Movement extends Component {
 
     update(dt : number) : void {
         this.stepStart.copy(this.pos);
+        if (this.normalises) {
+            this.moveFullSpeed(dt);
+            return;
+        }
         const length = this.direction.len();
         if (length > 1) {
             this.direction.scale(1 / length);
@@ -32,6 +43,15 @@ export class Movement extends Component {
         const speed = this.speed * this.speedFactor;
         this.direction.scale(speed * dt);
         this.pos.add(this.direction);
+        if (this.friction < 1) {
+            this.pos.trajectFromDirection((speed - speed * this.friction) * dt);
+        }
+    }
+
+    private moveFullSpeed(dt : number) : void {
+        const speed = this.speed * this.speedFactor;
+        this.step.copy(this.direction);
+        this.pos.add(this.step.normalize().scale(speed * dt));
         if (this.friction < 1) {
             this.pos.trajectFromDirection((speed - speed * this.friction) * dt);
         }

@@ -4,6 +4,9 @@ import { Material } from '../core/components/Material';
 import { Signal0 } from '../util/Signal';
 import { TileWriter } from '../world/solidTiles';
 import { TileType } from '../../contract/world/TileType';
+import { Entity } from '../core/Entity';
+import { Box } from '../geometry/Box';
+import { boxesOverlap } from '../geometry/overlap';
 
 /** How long a door takes to swing open, in game time (tenths of a second). */
 export const DOOR_SWING_TIME : number = 5;
@@ -16,6 +19,9 @@ export const DOOR_FLAP_TIME : number = DOOR_SWING_TIME * 2;
 export const DOOR_RATTLE_TIME : number = 3;
 /** How far a rattled door jumps open in its frame, as a share of the full swing: a crack, never enough to pass. */
 const RATTLE_SWING = 0.12;
+
+/** How far past the doorway's edge a door shut on someone puts them (see Door.pushesOutOf). */
+export const DOORWAY_CLEARANCE : number = 1;
 
 /** What a door's tag is when the game hasn't marked it (see Door.tag). */
 export const NO_DOOR_TAG : number = -1;
@@ -61,6 +67,8 @@ export class Door extends Component {
 
     private material : Material;
     private tileMap : TileWriter;
+    /** The doorway's box, for a door that puts whoever shuts it out of the way (see pushesOutOf), or null. */
+    private doorway : Box | null = null;
     private tilesValue : DoorTile[] = [];
     /** The sprite references of its swing, from shut to wide open. */
     private frames : readonly number[] = [];
@@ -80,6 +88,16 @@ export class Door extends Component {
         super();
         this.material = material;
         this.tileMap = tileMap;
+    }
+
+    /**
+     * Has the door put whoever shuts it (`close(closer)`, `toggle`) out of the doorway first if they stand in it, just
+     * clear of whichever side of `doorway` (the door's own box) they were nearer: for a game whose doors anyone shuts
+     * whenever they like. Without it, whoever shuts a door checks first that nobody's in the way.
+     */
+    pushesOutOf(doorway : Box) : Door {
+        this.doorway = doorway;
+        return this;
     }
 
     get tiles() : readonly DoorTile[] {
@@ -123,12 +141,23 @@ export class Door extends Component {
      * Swings the door shut again. The doorway is blocked straight away (the animation just catches up),
      * so whoever shuts it checks first that nobody's standing in it. A shut door opens again as ever.
      */
-    close() : void {
+    close(closer : Entity | null = null) : void {
         if (!this.isOpen || this.isHidden) return;
+        const doorway = this.doorway;
+        if (closer !== null && doorway !== null) moveOutOf(doorway, closer);
         this.setOpen(false);
         this.swingTime = 0;
         this.isShutting = true;
         this.toggled.emit();
+    }
+
+    /** Opens a shut door, or shuts an open one on whoever's using it (see pushesOutOf). */
+    toggle(user : Entity) : void {
+        if (this.isOpen) {
+            this.close(user);
+        } else {
+            this.open();
+        }
     }
 
     /** Shakes in its frame, only for show: someone on the far side is working the handle. The doorway stays closed. */
@@ -190,5 +219,18 @@ export class Door extends Component {
 
     build(components : ComponentDirectory) : void {
         components.door = this;
+    }
+}
+
+/** Puts `entity` just clear of `doorway` on whichever side of it the entity's middle is, if it stands in it. */
+function moveOutOf(doorway : Box, entity : Entity) : void {
+    const body = entity.geometry;
+    if (!boxesOverlap(doorway, body)) return;
+    if (doorway.width > doorway.height) {
+        const offsetToClear = doorway.height / 2 + body.height / 2 + DOORWAY_CLEARANCE;
+        entity.pos.y = doorway.pos.y + (body.pos.y < doorway.pos.y ? -offsetToClear : offsetToClear);
+    } else {
+        const offsetToClear = doorway.width / 2 + body.width / 2 + DOORWAY_CLEARANCE;
+        entity.pos.x = doorway.pos.x + (body.pos.x < doorway.pos.x ? -offsetToClear : offsetToClear);
     }
 }

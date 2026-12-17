@@ -159,6 +159,13 @@ its own. Cake Adventure (`shauni/src/cake`) is the full example; the paths below
   once it has unloaded and been heard going, for a game that pools them). The engine keys its chunks by
   `chunkId(cx, cy)`, a number; `chunk.key` is still `chunkKey`'s `"cx,cy"`, the text saves and hashes keep (a door's
   saved key, a pickup's, a game's own).
+- **Spawning by chunk.** A `ChunkSpawner<D, S>` (`sim/world/ChunkSpawner.ts`) sets out a thing from a pool at each
+  of a chunk's spawns as it loads and takes them up as it unloads, remembering the game's `S` of each spawn under
+  `spawnKey(cx, cy, index)` (a whole number, exact in both builds) so it comes back as it was left. A game extends it
+  per kind of thing: `spawnCount`, `fit`, `remember`, and `skips` if some spawns stay empty; `listen(chunks)` starts it.
+- **Options on kernel pieces.** `Movement.normalises`: any push is full speed (half a stick moves as fast as a whole
+  one) and `direction` is left as set. `Door.pushesOutOf(doorway)`: shutting a door (`close(closer)`, `toggle(user)`)
+  puts whoever shuts it just clear of the doorway first.
 - **Workers.** The game owns each worker's entry file, a thin file that loads the prelude first, then what it needs,
   then calls the engine: its chunk worker is `runMakerWorker(instantiate)` (`runtime/makerWorker.ts`) with its own
   `virtual:<game>-wasm` (`app/wasm/makerWorker.ts`); its paint worker loads every art module, then
