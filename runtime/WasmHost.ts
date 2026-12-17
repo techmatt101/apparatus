@@ -181,6 +181,10 @@ export class InPlace {
     #buffer : ArrayBuffer | null = null;
     #view : DataView | null = null;
     readonly #arrays = new Map<number, { start : number; array : Float64Array }>();
+    readonly #f32 = new Map<number, { start : number; length : number; array : Float32Array }>();
+    readonly #i32 = new Map<number, { start : number; length : number; array : Int32Array }>();
+    readonly #u32 = new Map<number, { start : number; length : number; array : Uint32Array }>();
+    readonly #u8 = new Map<number, { start : number; length : number; array : Uint8Array }>();
 
     constructor(memory : WebAssembly.Memory) {
         this.#memory = memory;
@@ -188,18 +192,60 @@ export class InPlace {
 
     /** The Float64Array whose object is at `pointer` (as the module's own export gives it), in place. */
     f64(pointer : number) : Float64Array {
+        const view = this.#viewNow();
+        const start = view.getUint32(pointer + 4, true);
+        const kept = this.#arrays.get(pointer);
+        if (kept !== undefined && kept.start === start) return kept.array;
+        const array = new Float64Array(this.#buffer!, start, view.getUint32(pointer + 8, true) / 8);
+        this.#arrays.set(pointer, { start, array });
+        return array;
+    }
+
+    /** As `f64`, a Float32Array (a game's sprite or light numbers kept as f32), in place. */
+    f32(pointer : number) : Float32Array {
+        return this.#typed(this.#f32, pointer, Float32Array.BYTES_PER_ELEMENT, (buffer, start, length) => new Float32Array(buffer, start, length));
+    }
+
+    /** As `f64`, an Int32Array, in place. */
+    i32(pointer : number) : Int32Array {
+        return this.#typed(this.#i32, pointer, Int32Array.BYTES_PER_ELEMENT, (buffer, start, length) => new Int32Array(buffer, start, length));
+    }
+
+    /** As `f64`, a Uint32Array, in place. */
+    u32(pointer : number) : Uint32Array {
+        return this.#typed(this.#u32, pointer, Uint32Array.BYTES_PER_ELEMENT, (buffer, start, length) => new Uint32Array(buffer, start, length));
+    }
+
+    /** As `f64`, a Uint8Array (a mask, a chunk's tiles), in place. */
+    u8(pointer : number) : Uint8Array {
+        return this.#typed(this.#u8, pointer, Uint8Array.BYTES_PER_ELEMENT, (buffer, start, length) => new Uint8Array(buffer, start, length));
+    }
+
+    /** The memory's view, every array kept over the old one forgotten when it has grown (its buffer is then a new one). */
+    #viewNow() : DataView {
         const buffer = this.#memory.buffer;
         if (buffer !== this.#buffer) {
             this.#buffer = buffer;
             this.#view = new DataView(buffer);
             this.#arrays.clear();
+            this.#f32.clear();
+            this.#i32.clear();
+            this.#u32.clear();
+            this.#u8.clear();
         }
-        const view = this.#view!;
+        return this.#view!;
+    }
+
+    /** The typed array whose object is at `pointer`, made afresh only when its data moved or its length changed. */
+    #typed<T>(kept : Map<number, { start : number; length : number; array : T }>, pointer : number, bytes : number,
+        make : (buffer : ArrayBuffer, start : number, length : number) => T) : T {
+        const view = this.#viewNow();
         const start = view.getUint32(pointer + 4, true);
-        const kept = this.#arrays.get(pointer);
-        if (kept !== undefined && kept.start === start) return kept.array;
-        const array = new Float64Array(buffer, start, view.getUint32(pointer + 8, true) / 8);
-        this.#arrays.set(pointer, { start, array });
+        const length = view.getUint32(pointer + 8, true) / bytes;
+        const found = kept.get(pointer);
+        if (found !== undefined && found.start === start && found.length === length) return found.array;
+        const array = make(this.#buffer!, start, length);
+        kept.set(pointer, { start, length, array });
         return array;
     }
 }
