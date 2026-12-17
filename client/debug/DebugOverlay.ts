@@ -1,4 +1,3 @@
-import { context2d } from '../render/canvas2d';
 import type { TextureLookup } from '../render/Texture';
 import { DebugShapeAt, DebugShapeKind, type DebugShapeList } from '../../contract/frame/DebugShapeList';
 
@@ -89,7 +88,11 @@ export class DebugOverlay<F> {
         canvas.className = 'debug-overlay';
         canvas.style.cssText = 'position:fixed;top:0;left:0;display:block;pointer-events:none;';
         game.after(canvas);
-        this.#ctx = context2d(canvas);
+        // A canvas shown, cleared and drawn every frame and never read back: drawn by the GPU, not kept in memory for
+        // reading as a picture's canvas is (PICTURE_CONTEXT).
+        const ctx = canvas.getContext('2d');
+        if (ctx === null) throw new Error('2D canvas context is not supported');
+        this.#ctx = ctx;
         this.fit(game);
     }
 

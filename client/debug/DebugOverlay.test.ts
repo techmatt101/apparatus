@@ -53,8 +53,9 @@ describe('the debug overlay', () => {
         vi.unstubAllGlobals();
     });
 
-    it('lies over the game\'s canvas wherever the page puts it, as many pixels and as big', () => {
-        const overlay = { className: '', width: 0, height: 0, style: { cssText: '', width: '', height: '', left: '', top: '' }, getContext: () => ({}) };
+    it('lies over the game\'s canvas wherever the page puts it, as many pixels and as big, drawn by the GPU', () => {
+        const contexts : unknown[][] = [];
+        const overlay = { className: '', width: 0, height: 0, style: { cssText: '', width: '', height: '', left: '', top: '' }, getContext: (...asked : unknown[]) => { contexts.push(asked); return {}; } };
         vi.stubGlobal('document', { createElement: () => overlay });
         const game = {
             width: 2400, height: 1300, style: { width: '1200px', height: '650px' },
@@ -64,5 +65,6 @@ describe('the debug overlay', () => {
         new DebugOverlay(game, { drawWorld: () => {}, drawScreen: () => {} });
         expect([overlay.width, overlay.height, overlay.style.width, overlay.style.height, overlay.style.left, overlay.style.top])
             .toEqual([2400, 1300, '1200px', '650px', '8px', '16px']);
+        expect(contexts).toEqual([['2d']]);
     });
 });
