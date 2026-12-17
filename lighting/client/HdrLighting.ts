@@ -9,6 +9,7 @@ import type { LookLayouts, SpriteLook } from '../../client/render/gpu/SpriteLook
 import { BLUR_SHADER, COMPOSITE_SHADER, FAN_SHADER, LIT_SPRITE_SHADER, lightsAt, MEMORY_SHADER } from './hdrShaders';
 import { LIGHT_FLOATS, MEMORY_FLOATS, VERTEX_FLOATS } from '../contract/lightLayout';
 import type { LightFrame } from './LightFrame';
+import type { Lighting } from './Lighting';
 
 /*
  * Lighting in high dynamic range, drawn by the GPU as steps and looks of its own (the executor's renderer hooks):
@@ -175,8 +176,8 @@ interface OnDevice {
     fanVersion : number;
 }
 
-/** See the top of this file. */
-export class HdrLighting {
+/** See the top of this file. Tier 2 of the `Lighting` a game calls (tier 1 is `LightMap`). */
+export class HdrLighting implements Lighting {
     readonly ids : HdrLightingIds;
     readonly #options : HdrLightingOptions;
     readonly #falloff : PlaneSource;
