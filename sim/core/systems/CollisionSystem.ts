@@ -44,6 +44,14 @@ export class CollisionSystem implements ISystem<Entity> {
         this.sweepCandidates = new SweepCandidates(this);
     }
 
+    private forgetTouching() : void {
+        const entities = this.entities;
+        for (let i = 0; i < entities.length; i++) {
+            const collision = entities[i].components.collision;
+            if (collision !== null) collision.isTouching = false;
+        }
+    }
+
     add(entity : Entity) : void {
         if (entity.components.collision !== null) {
             this.order.set(entity, this.entities.length);
@@ -53,6 +61,7 @@ export class CollisionSystem implements ISystem<Entity> {
 
     update(dt : number) : void {
         this.pairsTested = 0;
+        this.forgetTouching();
         this.sortActiveEntities();
 
         const bodies = this.bodies, bodyCount = this.bodyCount;

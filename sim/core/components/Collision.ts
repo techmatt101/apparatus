@@ -41,7 +41,7 @@ export class Collision extends Component implements HashBounds {
     isTrigger : boolean = false;
     /** It touched something (see CollisionSystem). */
     readonly collided : Signal0 = new Signal0();
-    /** Whether it has touched something since its entity's components last updated (for the debug view). */
+    /** Whether it has touched something this step (for the debug view): CollisionSystem clears it before it tests anything. */
     isTouching : boolean = false;
 
     private boxShape : Box | null;
@@ -163,10 +163,6 @@ export class Collision extends Component implements HashBounds {
 
     buildBehaviours() : void {
         this.testsBehaviours = this.behaviours.hasAny;
-    }
-
-    update(dt : number) : void {
-        this.isTouching = false;
     }
 
     reset() : void {

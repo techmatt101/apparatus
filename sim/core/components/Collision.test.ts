@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Collision, TOUCHING_DEBUG_COLOUR, UNTOUCHED_DEBUG_COLOUR } from './Collision';
 import { AI } from './AI';
+import { Entity } from '../Entity';
+import { CollisionSystem } from '../systems/CollisionSystem';
+import { Point } from '../../geometry/Point';
 import { IAI } from '../ai/IAI';
 import { Box } from '../../geometry/Box';
 import { Circle } from '../../geometry/Circle';
@@ -21,13 +24,17 @@ class Pondering implements IAI {
 }
 
 describe('Collision in the debug view', () => {
-    it('draws its circle red until it touches something, yellow from then until its next update', () => {
-        const collision = Collision.circle(new Circle(5, new Vector(10, 20)));
+    it('draws its circle red until it touches something, yellow from then until the collision system next runs', () => {
+        const entity = new Entity('body', new Point(10, 20), new Box(10, 10));
+        const collision = entity.addComponent(Collision.circle(new Circle(5, entity.pos)));
+        entity.build();
+        const system = new CollisionSystem();
+        system.add(entity);
         const debug = new DebugShapeList();
         collision.drawDebug(debug);
         collision.setAsCollided();
         collision.drawDebug(debug);
-        collision.update(1);
+        system.update(1);
         collision.drawDebug(debug);
         expect(shapeOf(debug, 0)).toEqual([DebugShapeKind.CIRCLE, UNTOUCHED_DEBUG_COLOUR, 10, 20, 5, 0]);
         expect(shapeOf(debug, 1)[1]).toBe(TOUCHING_DEBUG_COLOUR);
