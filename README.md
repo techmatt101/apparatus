@@ -199,6 +199,9 @@ its own. Cake Adventure (`shauni/src/cake`) is the full example; the paths below
     texture: a mask) and may keep their pixels elsewhere (`{ pixels: () => view, version: () => n }`): read afresh each time
     the version moves on, so a view over a wasm module's memory works however the memory grows, and so does the array the
     rules write when they run as TypeScript.
+  - *Waiting for pictures.* `executor.pictures` reads back the `PictureGate` the shell gave it (the paint worker's
+    supply): a game that must not play a frame before its pictures are in asks `pictures.isReady(texture)` of each, which
+    asks the worker for any not yet come.
 - **The shell** runs the page: see "Writing a game on the shell".
 - **Dev pages** are thin files too, each loading the prelude and the engine through one module graph and calling
   `runDrawGallery`, `runPainterGallery` (the game's poses, `client/poses/Pose.ts`) or `runPaintCheck`
