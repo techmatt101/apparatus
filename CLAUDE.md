@@ -4,7 +4,8 @@ An engine for top-down 2D games: a simulation in the AssemblyScript dialect (com
 as TypeScript by the tests), a WebGPU client, and the page round a game (`client/shell/GameShell.ts`). Read `README.md`
 first: its layout, rules, the dialect, how a game is wired, the guards and the known leaks.
 
-Its games are Cake Adventure (`../shauni/src/cake`, branch `apparatus`, the first and the proof) and ZombieShootdown.
+Its games are Cake Adventure (`../shauni/src/cake`, branch `apparatus`, the first and the proof) and ZombieShootdown
+(`../ZombieShootdown`, branch `apparatus-port`).
 A change here is a change to both.
 
 ## Commands
@@ -16,7 +17,11 @@ A change here is a change to both.
   `npx vite` running in `../shauni`: `node tools/paintCheck/paintCheck.mjs http://localhost:5173` and
   `node tools/drawShots/drawShots.mjs http://localhost:5173 --out <folder> --against .baselines/cake/drawShots/<part>`
   part by part (`.baselines/cake/drawShots.sh`). A scenario that differs is run again alone before it is believed.
-- Commit here first, then the matching commit in `../shauni` naming this one.
+- ZombieShootdown (`../ZombieShootdown`, branch `apparatus-port`, linked as `link:../apparatus`): `pnpm check` and
+  `pnpm build`; for anything it draws, its capture tool (`../ZombieShootdown-baseline/capture/capture.mjs`, 13 scenes,
+  `--against` the baseline's `shots/run1` or an earlier run of yours). Its README says what each scene's expected
+  difference from the baseline is. Don't run its captures while cake's drawShots runs: the load moves cake's shots.
+- Commit here first, then the matching commit in each game that needs one, naming this one.
 
 ## Rules
 

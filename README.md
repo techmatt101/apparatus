@@ -27,7 +27,7 @@ Sources sit at the package root, because asc ignores `package.json`: the folders
 | `tools/` | `asc/` (the wasm build, `buildWasm`; `checkAsc`; `lib/engineMath.ts`, the Math a build uses unless it says `math: 'asc'`), `vite/` (the Vite plugin), `lint/` (the import and dialect scanners, the layers check, the engine's layers table and its two oxlint plugins), `drawShots/` (`runDrawShots`: a game's pages and scenarios screenshot in headless Chrome and compared with an earlier run; `chrome.mjs`, `png.mjs`, `harness.js`), `paintCheck/` (`runPaintCheckTool`: a game's paint check page run in headless Chrome) |
 
 **Core and modules.** Core is `dialect/`, `contract/`, `sim/`, `runtime/` and `client/`: every game has all of it, and
-none of it imports a module. A module (`mapgen/`, `nav/`, `pickups/`, `throwables/`, `characters/`, `particles/`, `lighting/`, `masks/`, `combat/`, `animation/`, and more to come)
+none of it imports a module. A module (`mapgen/`, `nav/`, `pickups/`, `throwables/`, `characters/`, `particles/`, `lighting/`, `masks/`, `combat/`, `animation/`, `bench/`)
 is optional: it has the `sim/`, `contract/` and `client/` halves it needs, imports core and, sparingly, another module,
 and a game that leaves it out still builds. Three things the plan had as modules are core today, because core itself
 uses them: pathfinding (`sim/world/pathfinding.ts`: the tile map uses it), the doors (`sim/doors/`: the component
@@ -152,6 +152,20 @@ its own. Cake Adventure (`shauni/src/cake`) is the full example; the paths below
   its shape, yellow if it touched something this step (`isTouching`, cleared by `CollisionSystem` before it tests
   anything) and red if not; an `AI` draws what its mind's
   `IAI.drawDebug` draws.
+- **The debug view.** `shell.showDebug(layers)` lays a `DebugOverlay<F>` exactly over the game's canvas (the same
+  pixels, size and place on the page, fitted again on each resize), on a plain 2D context: a debug view is a picture
+  painted for a person, the one place outside the paint worker where the engine draws with a 2D canvas.
+  `DebugLayers<F>` has `drawWorld(ctx, textures, frame)`, under the camera's matrix with the shake, and
+  `drawScreen(ctx, width, height, textures, frame)`, in CSS pixels (a game's perf readout, its labels).
+  `showDebug(null)` takes it off. The engine has no console commands: a game that wants `window.debug`-style
+  commands (teleport, no-clip, select an entity) writes them over its own host.
+- **Touch and sound.** `new TouchController(element, signal)` (`client/input/TouchController.ts`) is a thumb stick:
+  a touch coming down where `takesTouch` declines starts it, and it adds to the frame's stick (movement only; it aims
+  nothing and holds no action). Sound is `new AudioMixer(settings)` (`client/audio/AudioMixer.ts`, a
+  `MixerSettings`): effects played by name (`play`), a main music track cross-faded from one file to the next
+  (`startMusic`, `setMainTrack`), layers over it (`addLayer`), a muffle (`setMuffled`), a remembered mute
+  (`muteKey`, `setMuted`), and `suspend`/`resume` with the game. Its context is made on the first `unlock()`, which
+  must come from a tap or a key.
 - **Nothing allocated each step.** A signal's `emit` allocates nothing (it copies its listeners only when one starts
   or stops listening as it hears). The tile map's `chunksNear`, `openFloorNearInto` and `randomOpenFloorNearInto`
   write into lists and vectors kept by the map or the caller; `openFloorNear` and `randomOpenFloorNear` still hand back
@@ -183,6 +197,16 @@ its own. Cake Adventure (`shauni/src/cake`) is the full example; the paths below
   (a sprite reference and how long each shows, looping or played once) on the entity's Material; the game's slots
   implement `AnimationSlots`. Time loops through `remainderOf` (`contract/math/remainder.ts`), JavaScript's `%` to
   the bit in both builds.
+- **The bench** (`bench/`, optional): the engine's stress scene, which a game reaches from its own entry with its own
+  picture. `new BodyBench(width, height, startX, startY)` (`bench/sim/BodyBench.ts`) adds boxes at one spot
+  (`addBodies(count)`), pushes them apart through the collision system (`update(dt)`) and writes where they are into
+  a `BodyFrame` (`writeFrame(frame)`, `bench/contract/BodyFrame.ts`: each body's middle, two numbers a body, its
+  room grown as bodies are added). `new BodyDrawing(bodies, picture, width, height, look?)`
+  (`bench/client/BodyDrawing.ts`) is a world drawing of one picture per body; `new BodyRamp(add, options?)`
+  (`bench/client/BodyRamp.ts`), once `start()`ed, adds `perAdd` bodies every `everyMs` on the page's timers until the
+  frame rate, averaged over each 64 frames it is told of (`frame(seconds)`), falls to `keepsAbove` (`BODY_RAMP`: 10,
+  200 ms, 56); then it stops and says how many it carried. The game wires them as a `ShellHost` of its own: its `step` updates the bench, its
+  `frame` writes the bodies, and the drawing is registered on the shell's renderer.
 - **Lit floors** (`client/chunks/`): a piecework job may paint a companion `plane` (normals) beside its picture; it
   comes back as the `FloorAnswer`'s `plane`, and such a floor is held whole as it comes, its plane copied in beside it
   (`DrawExecutor.hold`), so the lit look shades it by its normals. A floor with no plane streams as before.
@@ -419,6 +443,12 @@ The engine is used today as a path (`file:../apparatus`), and some of it relies 
 - **Peer dependencies**: `assemblyscript` pinned to `0.28.20` (the dialect is checked against that version, and
   `tools/asc/lib/engineMath.ts` against its library) and `vite` `^8` (the plugin). Vitest and oxlint are a game's own
   choice; the lint plugins need oxlint's JS plugins.
+- **No remote yet.** The engine has no GitHub repository. Both games' workflows check it out beside themselves
+  (`actions/checkout` with `repository: APPARATUS_REPO_PLACEHOLDER`, `path: apparatus`): the placeholder must become
+  its `owner/name`, a private repository needs a read token as a secret (the commented `token:` line), and `ref:`
+  should be pinned to the engine commit a game was checked against if `main` moves ahead of it. The workflows then run
+  `npm ci` in the engine (its tools import assemblyscript and vite from its own `node_modules`) before the game's
+  install.
 - **The tools under `tools/drawShots` and `tools/paintCheck`** are `.mjs` and exported as they are
   (`"./tools/*.mjs"`); they need a Chrome installed and drive it through its DevTools port.
 
