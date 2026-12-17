@@ -1,14 +1,14 @@
 import type { DataPicture } from '../../client/render/draw/DataPicture';
 
 /*
- * What `HdrLighting` reads of a frame: its lights, each light's fan (the triangles it lights) and shadows (the triangles its
+ * What `HdrLighting` and `LightMap` read of a frame: its lights, each light's fan (the triangles it lights) and shadows (the triangles its
  * casters hide from it), the remembered chunks in view and the camera. Numbers in typed arrays at offsets, so a game's
  * frame laid out in wasm memory is read where it lies, with nothing copied out and nothing made each frame. How a light's
  * floats are laid out (`LIGHT_FLOATS`, `LightAt`, `NOT_A_CONE`, `VERTEX_FLOATS`, `MEMORY_FLOATS`) is the contract's,
  * `lighting/contract/lightLayout.ts`, shared with the sim that writes them.
  */
 
-/** A frame, as `HdrLighting` reads it (see the top of this file). Read during the frame's paint only. */
+/** A frame, as `HdrLighting` and `LightMap` read it (see the top of this file). Read during the frame's paint only. */
 export interface LightFrame {
     /** The frame's floats: lights, fan and shadow vertices, remembered chunks' corners. */
     readonly f32 : Float32Array;
