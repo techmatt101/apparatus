@@ -198,7 +198,7 @@ its own. Cake Adventure (`shauni/src/cake`) is the full example; the paths below
   whose `LightFrameRecord` the game hands its client (as it is in the TypeScript build; read from memory by its host in a
   wasm build). Shadows are cast by every caster among `entities` that is on, from every light but a sight light. A
   `Light`'s `drawDebug` draws its rays and outline (cyan for sight, orange otherwise); `LightingSystem.drawDebug` draws
-  every light it lit. Lights are made by the game (its lamps, its cones): the module has no content.
+  every light it lit. Lights are made by the game, each kind its own: the module has no content.
 - **Chunk masks** (`masks/sim/ChunkMasks.ts`). `new ChunkMasks(chunks, pixelSize?)` listens to a `ChunkSource`: a mask of
   bytes per chunk that's been marked (`size` pixels a side, 96 at the default 7 world pixels a pixel), kept while its
   chunk is unloaded and given back when it loads. `reveal(points, floats)` marks a polygon on the loaded chunks it

@@ -21,7 +21,7 @@ const SIGHT_RADIUS = 1400;
 const CONE_RADIUS = 700;
 const CONE_HALF_ANGLE = 0.6;
 const CONE_FADE = 1.8;
-const LAMP_RADIUS = 500;
+const GLOWING_RADIUS = 500;
 const CASTER_RADIUS = 14;
 
 /** A walled room of open floor, lit as a game lights it: entities, a lighting system over a light field, masks and a camera. */
@@ -84,7 +84,7 @@ function addConeLight(room : LitRoom) : Entity {
 /** A flickering light that glows, standing at (x, y). */
 function addGlowingLight(room : LitRoom, x : number, y : number) : Entity {
     const entity = room.add(x, y);
-    const light = entity.addComponent(new Light(entity.pos, LAMP_RADIUS).glowing(0.5, new LightColour(1, 0.8, 0.5)));
+    const light = entity.addComponent(new Light(entity.pos, GLOWING_RADIUS).glowing(0.5, new LightColour(1, 0.8, 0.5)));
     entity.addComponent(new Flicker(light, 1.2, 5));
     return entity;
 }
