@@ -39,6 +39,16 @@ export async function loadImages(urls : readonly string[], decode : ImageDecoder
     for (let i = 0; i < wanted.length; i++) decoded.set(wanted[i], images[i]);
 }
 
+/**
+ * A decoded image file (`loadImages`), for a game's own art that paints from one (a tile sheet cut into its pictures, a
+ * sheet's normals worked out from its colours): decoded as `IMAGE_DECODING` says. An error if it was never loaded.
+ */
+export function imageOf(url : string) : CanvasImageSource & { readonly width : number; readonly height : number } {
+    const image = decoded.get(url);
+    if (image === undefined) throw new Error(`The image file ${url} was never loaded (loadImages)`);
+    return image;
+}
+
 /** A frame table cutting a file `width` by `height` pixels into frames `frameWidth` by `frameHeight`, row by row. */
 export function frameGrid(width : number, height : number, frameWidth : number, frameHeight : number) : ImageFrame[] {
     const frames : ImageFrame[] = [];
@@ -76,7 +86,5 @@ export function paintImage(url : PlainValue, frames : PlainValue, planeUrl : Pla
 
 /** A frame of a decoded file on a canvas of its own. */
 function cut(url : string, frame : ImageFrame) : HTMLCanvasElement {
-    const image = decoded.get(url);
-    if (image === undefined) throw new Error(`The image file ${url} was never loaded (loadImages)`);
-    return canvasOfPart(image, frame[0], frame[1], frame[2], frame[3]);
+    return canvasOfPart(imageOf(url), frame[0], frame[1], frame[2], frame[3]);
 }

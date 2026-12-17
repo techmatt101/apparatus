@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TrackingCanvas, trackingDocument } from '../testing/fakeCanvas';
 import { EngineArt, imagePictures, runRequest } from './artRegistry';
-import { frameGrid, imageKey, loadImages } from './imageArt';
+import { frameGrid, imageKey, imageOf, loadImages } from './imageArt';
 import { paintSheet } from './paintSheet';
 import { pictureByKey } from './pictureRecords';
 
@@ -67,6 +67,12 @@ describe('pictures from an image file', () => {
 
     it('say a file never loaded when one is painted', () => {
         expect(() => imagePictures('test/missing/4x4.png', [[0, 0, 4, 4]])).toThrow(/never loaded/);
+    });
+
+    it('hand a decoded file to art of the game\'s own, and say one never loaded', async () => {
+        await loadImages(['test/own/3x5.png'], fakeDecode);
+        expect(imageOf('test/own/3x5.png')).toMatchObject({ width: 3, height: 5, label: 'test/own/3x5.png' });
+        expect(() => imageOf('test/own/never/1x1.png')).toThrow(/never loaded/);
     });
 
     it('decode a file once however often it is loaded', async () => {
