@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { Vector } from './Vector';
 
 describe('Vector', () => {
+    it('adds and subtracts component-wise and chains', () => {
+        const vector = new Vector(6, 8).add(new Vector(2, 2)).sub(new Vector(4, 2));
+        expect([vector.x, vector.y]).toEqual([4, 8]);
+    });
+
     it('adds, subtracts, multiplies and divides component-wise and chains', () => {
         const vector = new Vector(6, 8).add({ x: 2, y: 2 }).sub({ x: 4, y: 2 }).multiply({ x: 3, y: 2 }).divide({ x: 2, y: 4 });
         expect([vector.x, vector.y]).toEqual([6, 4]);
@@ -42,6 +47,17 @@ describe('Vector', () => {
         expect(new Vector(1, 2).dot({ x: 3, y: 4 })).toBe(11);
         vector.reset();
         expect(vector).toMatchObject({ x: 0, y: 0 });
+    });
+
+    it('copies, compares, scales, reverses and resets', () => {
+        const vector = new Vector(0, 0).copy(new Vector(1.5, -2));
+        expect(vector.equal(new Vector(1.5, -2))).toBe(true);
+        expect(vector.equal(new Vector(1.5, 2))).toBe(false);
+        vector.scale(2).reverse();
+        expect([vector.x, vector.y]).toEqual([-3, 4]);
+        expect(new Vector(1, 2).dot(new Vector(3, 4))).toBe(11);
+        vector.reset();
+        expect([vector.x, vector.y]).toEqual([0, 0]);
     });
 
     it('measures the distance to another point by Math.hypot', () => {
