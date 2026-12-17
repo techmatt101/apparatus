@@ -356,7 +356,10 @@ The options say what is the game's:
   `spritesAhead`): the loop's frames do nothing until they've all come, and `shell.picturesIn` resolves then. For a game
   with no curtain that must not show a frame with a picture missing.
 - `hitches` (optional): the meter each frame is timed into. The shell sets its `memory` line; a game adds its own
-  lines (`gpuLine`, `workerLine`) and counts (`chunksMade`, from `stepped`).
+  lines (`gpuLine`, `workerLine`) and counts (`chunksMade`, from `stepped`). Any other number a game keeps for the
+  readout (entities, collision pairs, lights, draw calls) is a counter: `hitches.addCounter(name, read)`, read once as
+  each frame finishes, its last value `hitches.count(index)` (with `counterCount` and `counterName(index)`) and in
+  `report().counts`.
 
 A game draws with WebGPU passes of its own as drawings on the renderer, at the layers it chooses, before and after the
 sprites. A HUD in HTML needs nothing of the shell, which paints only its canvas; a game with no saves

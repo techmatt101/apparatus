@@ -78,4 +78,19 @@ describe('the hitch meter', () => {
         expect(meter.frames()).toHaveLength(0);
         expect(meter.frameCount).toBe(0);
     });
+
+    it("reads a game's counters once as each frame finishes, in the order they were added, and reports them", () => {
+        const { meter, wait } = meterOnClock();
+        let entities = 3, reads = 0;
+        const first = meter.addCounter('entities', () => { reads++; return entities; });
+        const second = meter.addCounter('lights', () => 7);
+        expect([first, second, meter.counterCount, meter.counterName(1), meter.count(first)]).toEqual([0, 1, 2, 'lights', 0]);
+        meter.frameStarted();
+        entities = 5;
+        expect(meter.count(first)).toBe(0);
+        wait(16);
+        meter.frameStarted();
+        expect([meter.count(first), meter.count(second), reads]).toEqual([5, 7, 1]);
+        expect(meter.report().counts).toEqual([{ name: 'entities', value: 5 }, { name: 'lights', value: 7 }]);
+    });
 });

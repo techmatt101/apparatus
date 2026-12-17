@@ -139,6 +139,21 @@ const FRAMES_KEPT = 2048;
 const SECONDS_KEPT = 10;
 const LONG_KEPT = 6;
 
+/**
+ * A number a game keeps for the readout beside the meter's own (entities, collision pairs, lights in view, draw calls):
+ * its name, and how to read it. It is read once as each frame finishes (`HitchMeter.addCounter`).
+ */
+export interface HitchCounter {
+    readonly name : string;
+    readonly read : () => number;
+}
+
+/** A game's counter as the last finished frame left it. */
+export interface HitchCount {
+    readonly name : string;
+    readonly value : number;
+}
+
 /** What the hitch meter's `report()` gives (a game may offer it on its debug console). */
 export interface HitchReport {
     frames : number;
@@ -157,6 +172,8 @@ export interface HitchReport {
     curtain : CurtainCounts;
     /** The sprites' pictures from the paint worker. */
     pictures : PictureCounts;
+    /** Each of the game's counters (`addCounter`) as the last finished frame left it, in the order they were added. */
+    counts : HitchCount[];
 }
 
 /**
@@ -181,9 +198,36 @@ export class HitchMeter {
     longCount = 0;
     private readonly mean = new FrameRecord();
     private readonly clock : () => number;
+    private readonly counters : HitchCounter[] = [];
+    private readonly counted : number[] = [];
 
     constructor(clock : () => number = () => performance.now()) {
         this.clock = clock;
+    }
+
+    /**
+     * Adds a game's counter to the readout, after those it has: `read` is called once as each frame finishes, and what
+     * it gave is the counter's value (`count`, `report().counts`) until the next finishes. Returns its place, for `count`.
+     */
+    addCounter(name : string, read : () => number) : number {
+        this.counters.push({ name, read });
+        this.counted.push(0);
+        return this.counters.length - 1;
+    }
+
+    /** How many counters the game has added. */
+    get counterCount() : number {
+        return this.counters.length;
+    }
+
+    /** The name of the counter at `index` (the order they were added). */
+    counterName(index : number) : string {
+        return this.counters[index].name;
+    }
+
+    /** The counter at `index` as the last finished frame left it (0 before one has). */
+    count(index : number) : number {
+        return this.counted[index];
     }
 
     /** A frame begins: the one before it is finished, its gap known. */
@@ -275,6 +319,8 @@ export class HitchMeter {
     }
 
     private finish(record : FrameRecord, now : number) : void {
+        const counters = this.counters, counted = this.counted;
+        for (let i = 0; i < counters.length; i++) counted[i] = counters[i].read();
         const gap = now - record.at;
         if (gap > STOPPED_MS) return;
         record.gap = gap;
@@ -370,6 +416,7 @@ export class HitchMeter {
             floors: Object.assign(new FloorCounts(), this.floors),
             curtain: Object.assign(new CurtainCounts(), this.curtain),
             pictures: Object.assign(new PictureCounts(), this.pictures),
+            counts: this.counters.map((counter, i) => ({ name: counter.name, value: this.counted[i] })),
         };
     }
 }
