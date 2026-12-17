@@ -1,7 +1,7 @@
 import type { HeldInParts, HeldPicture, HeldSource } from '../render/draw/HeldPicture';
 import { FloorCounts, type FloorAnswer, type FloorSource, IN_VIEW_PRIORITY, letPictureGo, REPAINT_PRIORITY } from './FloorSource';
 import { CHUNK_EVENT_STRIDE, ChunkEvent, type ChunkEventLog } from '../../contract/world/chunkEvents';
-import { CHUNK_SIZE, chunkKey } from '../../contract/world/constants';
+import { CHUNK_SIZE, chunkId } from '../../contract/world/constants';
 
 /** The camera's view as the floors need it (a `CameraPose` is one): where it looks, and its edges, in world units. */
 export interface FloorView {
@@ -26,8 +26,8 @@ export interface FloorLooks<L> {
 export interface ChunkPicture<L> {
     readonly cx : number;
     readonly cy : number;
-    /** chunkKey(cx, cy). */
-    readonly key : string;
+    /** chunkId(cx, cy). */
+    readonly key : number;
     look : L;
     /** Its picture held on the GPU, what the floor draws; null while it hasn't come, and while the chunk is far from the screen. */
     held : HeldPicture | null;
@@ -97,7 +97,7 @@ class Asked<L> {
     held : HeldPicture | null = null;
     isAnswered = false;
 
-    constructor(readonly key : string, readonly look : L, readonly why : FloorFor, readonly priority : number,
+    constructor(readonly key : number, readonly look : L, readonly why : FloorFor, readonly priority : number,
         readonly askedAt : number, readonly tries : number) {}
 }
 
@@ -148,10 +148,10 @@ export class ChunkBitmaps<L> {
     readonly #looks : FloorLooks<L>;
     readonly #source : FloorSource<L>;
     readonly #handOff : PictureHandOff;
-    readonly #chunks = new Map<string, ChunkPicture<L>>();
-    readonly #changed = new Set<string>();
+    readonly #chunks = new Map<number, ChunkPicture<L>>();
+    readonly #changed = new Set<number>();
     readonly #listeners : ChunkPictureListener<L>[] = [];
-    readonly #asked = new Map<string, Asked<L>>();
+    readonly #asked = new Map<number, Asked<L>>();
     readonly #clock : () => number;
     readonly #onGone : (error : string) => void;
     #isGone = false;
@@ -176,7 +176,7 @@ export class ChunkBitmaps<L> {
     }
 
     /** Whether a loaded chunk's floor is there to draw (false for one not loaded). */
-    isPictured(key : string) : boolean {
+    isPictured(key : number) : boolean {
         const chunk = this.#chunks.get(key);
         return chunk !== undefined && chunk.held !== null;
     }
@@ -191,7 +191,7 @@ export class ChunkBitmaps<L> {
         return this.#chunks.values();
     }
 
-    at(key : string) : ChunkPicture<L> | undefined {
+    at(key : number) : ChunkPicture<L> | undefined {
         return this.#chunks.get(key);
     }
 
@@ -200,7 +200,7 @@ export class ChunkBitmaps<L> {
         const entries = log.entries;
         for (let i = 0; i < entries.length; i += CHUNK_EVENT_STRIDE) {
             const cx = entries[i + 1], cy = entries[i + 2];
-            const key = chunkKey(cx, cy);
+            const key = chunkId(cx, cy);
             switch (entries[i]) {
                 case ChunkEvent.LOADED: this.#load(cx, cy, key); break;
                 case ChunkEvent.UNLOADED: this.#unload(key); break;
@@ -211,7 +211,7 @@ export class ChunkBitmaps<L> {
     }
 
     /** Whether a chunk changed (CHANGED) since its picture was last placed. */
-    wasChanged(key : string) : boolean {
+    wasChanged(key : number) : boolean {
         return this.#changed.has(key);
     }
 
@@ -368,7 +368,7 @@ export class ChunkBitmaps<L> {
         return count;
     }
 
-    #load(cx : number, cy : number, key : string) {
+    #load(cx : number, cy : number, key : number) {
         const look = this.#looks.lookAt(cx, cy);
         if (look === null) return;
         // Loaded again in its place (a hand-built world's chunk put down afresh): the old one goes first.
@@ -377,7 +377,7 @@ export class ChunkBitmaps<L> {
         this.loads++;
     }
 
-    #unload(key : string) {
+    #unload(key : number) {
         const chunk = this.#chunks.get(key);
         if (chunk === undefined) return;
         const asked = this.#asked.get(key);
@@ -392,7 +392,7 @@ export class ChunkBitmaps<L> {
     }
 
     /** A chunk changed: what was asked for it is out of date. One drawn is marked, for whoever draws the change to repaint; one not drawn is asked for as it is now when it's wanted. */
-    #change(key : string) {
+    #change(key : number) {
         const chunk = this.#chunks.get(key);
         if (chunk === undefined) return;
         const asked = this.#asked.get(key);
@@ -412,7 +412,7 @@ export class ChunkBitmaps<L> {
         this.#handOff.letGo(held);
     }
 
-    #ask(key : string, look : L, why : FloorFor, priority : number, tries : number) {
+    #ask(key : number, look : L, why : FloorFor, priority : number, tries : number) {
         const asked = new Asked(key, look, why, priority, this.#clock(), tries);
         this.#asked.set(key, asked);
         this.counts.asked++;

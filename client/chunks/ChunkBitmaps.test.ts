@@ -3,7 +3,13 @@ import { ChunkBitmaps, FLOOR_MARGIN, FLOOR_SLACK, type FloorLooks, type FloorVie
 import { HeldPicture, type HeldInParts, type HeldSource } from '../render/draw/HeldPicture';
 import { type FloorAnswer, type FloorSource, IN_VIEW_PRIORITY, REPAINT_PRIORITY } from './FloorSource';
 import { ChunkEvent, ChunkEventLog } from '../../contract/world/chunkEvents';
-import { CHUNK_SIZE } from '../../contract/world/constants';
+import { CHUNK_SIZE, chunkId } from '../../contract/world/constants';
+
+/** The chunk a test names as 'cx,cy', as ChunkBitmaps keys it (chunkId). */
+function idOf(name : string) : number {
+    const [cx, cy] = name.split(',').map(Number);
+    return chunkId(cx, cy);
+}
 
 vi.mock('../render/canvas2d', () => ({ releaseCanvas: () => {} }));
 
@@ -139,7 +145,7 @@ function floors() {
     let clock = 0;
     const pictures = new ChunkBitmaps(new StandInLooks(looks), source, gpu, { clock: () => clock += 10, onGone: (error) => gone.push(error) });
     const told : string[] = [];
-    pictures.listen({ pictured: (chunk) => told.push(`pictured ${chunk.key}`), forgotten: (chunk) => told.push(`forgotten ${chunk.key}`) });
+    pictures.listen({ pictured: (chunk) => told.push(`pictured ${chunk.cx},${chunk.cy}`), forgotten: (chunk) => told.push(`forgotten ${chunk.cx},${chunk.cy}`) });
     const event = (kind : ChunkEvent, cx : number, cy : number) => {
         const log = new ChunkEventLog();
         log.record(kind, cx, cy);
@@ -154,7 +160,7 @@ function floors() {
         for (let cx = 0; cx <= last; cx++) load(cx, 0);
     };
     const drawn = (key : string) => {
-        const held = pictures.at(key)?.held;
+        const held = pictures.at(idOf(key))?.held;
         return held === null || held === undefined ? null : gpu.held.get(held);
     };
     return { looks, source, gpu, pictures, told, gone, event, load, loadRow, drawn };
@@ -181,7 +187,7 @@ describe('the floors near the screen', () => {
         const { source, pictures, told, load, drawn } = floors();
         load(0, 0);
         pictures.keepNear(viewAt(0), 0);
-        expect(pictures.isPictured('0,0')).toBe(false);
+        expect(pictures.isPictured(idOf('0,0'))).toBe(false);
         const picture = source.answer(0, 0)!;
         expect(drawn('0,0')).toBe('0,0');
         expect(told).toEqual(['pictured 0,0']);
@@ -215,7 +221,7 @@ describe('the floors near the screen', () => {
         const plane = new Picture('0,0 normals');
         const picture = source.answer(0, 0, new Picture('0,0'), plane)!;
         expect(drawn('0,0')).toBe('0,0');
-        expect(gpu.planes.get(pictures.at('0,0')!.held!)).toBe('0,0 normals');
+        expect(gpu.planes.get(pictures.at(idOf('0,0'))!.held!)).toBe('0,0 normals');
         expect(gpu.strips).toEqual([]);
         expect([picture.isClosed, plane.isClosed]).toEqual([true, true]);
     });
@@ -310,7 +316,7 @@ describe('the floors near the screen', () => {
         load(0, 0);
         pictures.keepNear(viewAt(0), 0);
         source.answer(0, 0, new Picture('shut'));
-        const chunk = pictures.at('0,0')!;
+        const chunk = pictures.at(idOf('0,0'))!;
         const opened = lookOf(0, 0, 5);
         looks.set('0,0', opened);
         expect(pictures.repaint(chunk, opened)).toBeNull();
@@ -340,7 +346,7 @@ describe('the floors near the screen', () => {
         expect([drawn('0,0'), drawn('1,0')]).toEqual(['new a', 'old b']);
         expect(gpu.lettingGo).toEqual(['old a']);
         pictures.repaintAll(true);
-        expect([pictures.isPictured('0,0'), pictures.isPictured('1,0')]).toEqual([false, false]);
+        expect([pictures.isPictured(idOf('0,0')), pictures.isPictured(idOf('1,0'))]).toEqual([false, false]);
         source.answer(1, 0, new Picture('again b'));
         expect(drawn('1,0')).toBe('again b');
     });

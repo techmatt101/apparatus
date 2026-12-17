@@ -1,5 +1,5 @@
 import type { ChunkBitmaps } from './ChunkBitmaps';
-import { CHUNK_SIZE, chunkKey } from '../../contract/world/constants';
+import { CHUNK_SIZE, chunkId } from '../../contract/world/constants';
 import type { FrameCore } from '../../contract/frame/FrameCore';
 import { isChunkInPoseView } from '../../contract/frame/inView';
 
@@ -27,15 +27,15 @@ export function floorInView(frame : FrameCore, bitmaps : ChunkBitmaps<unknown>, 
     into.unpictured = 0;
     const loaded = frame.chunks;
     if (loaded.count === 0) return into;
-    const isLoaded = new Set<string>();
-    for (let i = 0; i < loaded.count; i++) isLoaded.add(chunkKey(loaded.cx[i], loaded.cy[i]));
+    const isLoaded = new Set<number>();
+    for (let i = 0; i < loaded.count; i++) isLoaded.add(chunkId(loaded.cx[i], loaded.cy[i]));
     const pose = frame.camera;
     const left = Math.floor(pose.left / CHUNK_SIZE) - 1, right = Math.floor(pose.right / CHUNK_SIZE) + 1;
     const top = Math.floor(pose.top / CHUNK_SIZE) - 1, bottom = Math.floor(pose.bottom / CHUNK_SIZE) + 1;
     for (let cy = top; cy <= bottom; cy++) {
         for (let cx = left; cx <= right; cx++) {
             if (!isChunkInPoseView(pose, cx, cy)) continue;
-            const key = chunkKey(cx, cy);
+            const key = chunkId(cx, cy);
             if (!isLoaded.has(key)) {
                 if (isStreamed) into.unloaded++;
                 continue;

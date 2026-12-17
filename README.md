@@ -160,8 +160,9 @@ its own. Cake Adventure (`shauni/src/cake`) is the full example; the paths below
   an `update` loads (`loadsPerUpdate`, 1 unless said), whether its first `update` loads all round the focus at once
   (`loadsAllAtFirstUpdate`), and what makes the chunks (`maker`, a `ChunkMaker` whose `recycle` is handed each chunk
   once it has unloaded and been heard going, for a game that pools them). The engine keys its chunks by
-  `chunkId(cx, cy)`, a number; `chunk.key` is still `chunkKey`'s `"cx,cy"`, the text saves and hashes keep (a door's
-  saved key, a pickup's, a game's own).
+  `chunkId(cx, cy)`, a number, in the sim and on the page alike (`ChunkBitmaps`' `ChunkPicture.key`, `at`,
+  `isPictured`, `wasChanged`, and `floorInView`); a sim chunk's `chunk.key` is still `chunkKey`'s `"cx,cy"`, the text
+  saves and hashes keep (a door's saved key, a pickup's, a game's own).
 - **Spawning by chunk.** A `ChunkSpawner<D, S>` (`sim/world/ChunkSpawner.ts`) sets out a thing from a pool at each
   of a chunk's spawns as it loads and takes them up as it unloads, remembering the game's `S` of each spawn under
   `spawnKey(cx, cy, index)` (a whole number, exact in both builds) so it comes back as it was left. A game extends it
