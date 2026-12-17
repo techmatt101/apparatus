@@ -23,11 +23,11 @@ Sources sit at the package root, because asc ignores `package.json`: the folders
 | `sim/` | The dialect core: `core/` (entities, components, systems, levels), `world/` (tile maps, chunk streaming and chunks made ahead, solid tiles, rays, paths), `view/` (the camera), `input/`, `doors/`, `geometry/`, `util/` (signals, claims, tunables, pools, timers, stable sorting...), `save/` (the save writer, and `saveJson.ts`, its host side), `game/` (`FeatureCore`, `EffectLog`, `ScreenTaps`), `host/` (`LocalHostCore`, the wasm `WireWriter`), `testing/` (closures for tests) |
 | `runtime/` | TypeScript that runs a game's wasm build on the page: `WasmHost` (its step, sprites read in place, garbage collected between frames, its chunk worker), `WireReader`, `ChunkWorker` and its messages, and `makerWorker.ts` (a chunk worker's loop, `runMakerWorker(instantiate)`) |
 | `client/` | TypeScript, WebGPU only, not the dialect: `render/` (the `Renderer`, the draw list in `render/draw/`, its WebGPU executor in `render/gpu/` with its shaders as `.wgsl.ts` modules, textures, the canvas pool, `TextPictures`, `GlyphSet`, `ArtSprite`, the sprite cache, `PictureGate`, `Painters<F>`), `paint/` (picture requests, the art registry, picture records, the paint service and `runPaintWorker`, the store, the supply, fonts in the worker, `picturesPaintedHere` for dev pages and tests), `chunks/` (floor streaming: `ChunkBitmaps<L>`, `FloorSource<L>`), `testing/` (the draw log a game's draw-list golden hashes, fake and logging canvases), `audio/` (`AudioMixer`, `MusicLayer`, `musicLoop`; a fake Web Audio for tests), `platform/` (`haptics`, `storedFlag`, `screenEdges`, `screenSize`), `input/` (keyboard and mouse, touch, the key map, filling a game's `InputTarget` by its own table of actions; test support with a `TestAction` table), `shell/` (`GameShell`, the page round a game's host, and its `GameLoop`; `Curtain` and `CurtainLayer`, `LoadingScreen` with a game's words, `BetweenFrames`), `debug/` (`DebugOverlay<F>` over a game's `DebugLayers<F>`, `HitchMeter`), `poses/` (what a pose is: `Pose<F, S>`, `PoseFigure`, `POSE_X`/`POSE_Y`), `devPages/` (`runDrawGallery`, `runPainterGallery`, `runPaintCheck`: a game's dev pages are thin files handing these its own), and `chunks/floorInView` |
-| modules | `particles/client/` (`ParticleSystem`), `lighting/client/` (`HdrLighting`, the tier-2 lights drawn in high dynamic range through the renderer hooks, reading a game's `LightFrame`; the sim half and tier 1 are to come), `mapgen/sim/` (generation kernels, `asciiChunks`, chunk fixtures), `nav/sim/` (`Route`, stuck watchers, sweeps, `SpotFinder`), `pickups/sim/`, `throwables/sim/` (`FlyingProps`), `characters/sim/` (`CharacterAnimator`, the character factory). More to come with the client |
+| modules | `particles/client/` (`ParticleSystem`), `lighting/` (`sim/`: the `Light`, `Flicker` and `ShadowCaster` components, `LightField` and its visibility polygons, `LightingSystem`, `LightFrameBuilder`; `contract/`: the light layout and `LightFrameRecord`; `client/`: `HdrLighting`, the tier-2 lights drawn in high dynamic range through the renderer hooks, reading a game's `LightFrame`, and `RecordLightFrame`; tier 1 is to come), `masks/sim/` (`ChunkMasks`: a low resolution mask per chunk, kept while it's unloaded), `mapgen/sim/` (generation kernels, `asciiChunks`, chunk fixtures), `nav/sim/` (`Route`, stuck watchers, sweeps, `SpotFinder`), `pickups/sim/`, `throwables/sim/` (`FlyingProps`), `characters/sim/` (`CharacterAnimator`, the character factory). More to come with the client |
 | `tools/` | `asc/` (the wasm build, `buildWasm`; `checkAsc`; `lib/engineMath.ts`, the Math a build uses unless it says `math: 'asc'`), `vite/` (the Vite plugin), `lint/` (the import and dialect scanners, the layers check, the engine's layers table and its two oxlint plugins), `drawShots/` (`runDrawShots`: a game's pages and scenarios screenshot in headless Chrome and compared with an earlier run; `chrome.mjs`, `png.mjs`, `harness.js`), `paintCheck/` (`runPaintCheckTool`: a game's paint check page run in headless Chrome) |
 
 **Core and modules.** Core is `dialect/`, `contract/`, `sim/`, `runtime/` and `client/`: every game has all of it, and
-none of it imports a module. A module (`mapgen/`, `nav/`, `pickups/`, `throwables/`, `characters/`, `particles/`, `lighting/`, and more to come)
+none of it imports a module. A module (`mapgen/`, `nav/`, `pickups/`, `throwables/`, `characters/`, `particles/`, `lighting/`, `masks/`, and more to come)
 is optional: it has the `sim/`, `contract/` and `client/` halves it needs, imports core and, sparingly, another module,
 and a game that leaves it out still builds. Three things the plan had as modules are core today, because core itself
 uses them: pathfinding (`sim/world/pathfinding.ts`: the tile map uses it), the doors (`sim/doors/`: the component
@@ -183,7 +183,30 @@ its own. Cake Adventure (`shauni/src/cake`) is the full example; the paths below
   (`lighting.composite(list, frame)`: the frame tone mapped through a doubling multiply, and the warm glow added). The game
   installs it on its executor (`lighting.install(executor)`, with step and look numbers of its own), hands it its taste
   (`HdrLightingOptions`) and a falloff picture, and reads its frame's lights to it through `LightFrame` (typed arrays at
-  offsets, read where they lie). Lighting off draws no light, and the looks draw sprites as they are.
+  offsets, read where they lie): a `RecordLightFrame` (`lighting/client/RecordLightFrame.ts`) over the sim's
+  `LightFrameRecord`, with the game's own `MemoryMaskPictures` for the remembered chunks' masks (one R8 data picture per
+  mask id, copied again when its version moves on). Lighting off draws no light, and the looks draw sprites as they are.
+- **Lighting's sim half** (`lighting/sim/`). The game's `GameSlots` subclass implements `LightSlots`
+  (`{ light : Light | null; flicker : Flicker | null; shadowCaster : ShadowCaster | null }`, `lighting/sim/LightSlots.ts`):
+  its `take` puts each in its field, as `Light`, `Flicker` and `ShadowCaster` go in through `components.toGameSlot` from
+  their `build`. It writes a `SlotsOf<LightSlots>` (`return components.game as MySlots`) and hands it to the
+  `LightingSystem` and the `LightFrameBuilder`. Then: a `new LightField(tileMap, masks?)`; a
+  `new LightingSystem(field, slots, camera?)` scheduled with its systems (each step it hands the field the lights that shine
+  and reach the view, at most `MOST_LIGHTS`); `field.update(dt)` after it (a light's visibility polygon is worked out
+  only when it moved, turned, changed radius or the tile map's version moved on; a sight light's is revealed on the
+  masks); and each frame `builder.build(field, entities, masks, camera, focus)` (or `builder.unlit(camera, focus)`),
+  whose `LightFrameRecord` the game hands its client (as it is in the TypeScript build; read from memory by its host in a
+  wasm build). Shadows are cast by every caster among `entities` that is on, from every light but a sight light. A
+  `Light`'s `drawDebug` draws its rays and outline (cyan for sight, orange otherwise); `LightingSystem.drawDebug` draws
+  every light it lit. Lights are made by the game (its lamps, its cones): the module has no content.
+- **Chunk masks** (`masks/sim/ChunkMasks.ts`). `new ChunkMasks(chunks, pixelSize?)` listens to a `ChunkSource`: a mask of
+  bytes per chunk that's been marked (`size` pixels a side, 96 at the default 7 world pixels a pixel), kept while its
+  chunk is unloaded and given back when it loads. `reveal(points, floats)` marks a polygon on the loaded chunks it
+  reaches (each mask reached moves its `version` on); `inView(camera, out)` lists the masks of loaded chunks in view,
+  each with its chunk's top left (`left`, `top`) and an `id` for a client's picture, into the caller's list, in the
+  order of the source's `chunks()` (a `ChunkStreamer`'s own list; a `StaticChunkSource` hands back a copy, so a game on
+  one allocates there each frame). It reads no slots. Lighting reveals what sight lights see on it; a game may mark it
+  with polygons of its own too.
 - **Renderer hooks**, for a module that draws with WebGPU itself (`lighting/`'s `HdrLighting`):
   - *Custom steps.* `list.custom(kind, payload)` (`client/render/draw/DrawList.ts`) is a step of the frame the module
     records itself, played by what the executor was extended with for its kind, `executor.extend(kind, pass)`
