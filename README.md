@@ -253,6 +253,8 @@ The options say what is the game's:
   `budgets`: the picture pipeline's game-specific parts.
 - `floors` (optional): the floor's source, how each chunk looks, whether the host streams its chunks, what to do when
   floors can't be painted, and the element the curtain goes under (null: no curtain).
+- `look` (optional): the renderer's look (`RendererLook`: the background the world is filled with, the shadows, the
+  shake); the engine's default if not given.
 - `hitches` (optional): the meter each frame is timed into. The shell sets its `memory` line; a game adds its own
   lines (`gpuLine`, `workerLine`) and counts (`chunksMade`, from `stepped`).
 

@@ -10,6 +10,7 @@ import { Curtain, CurtainHold } from './Curtain';
 import { CurtainLayer } from './CurtainLayer';
 import { BetweenFrames } from './BetweenFrames';
 import { Renderer } from '../render/Renderer';
+import type { RendererLook } from '../render/RendererLook';
 import { Canvas } from '../render/Canvas';
 import type { TextureLookup } from '../render/Texture';
 import type { DrawExecutor } from '../render/draw/DrawExecutor';
@@ -159,6 +160,8 @@ export interface GameShellOptions<F, H, I, L> {
     readonly hitches? : HitchMeter;
     /** The GPU was lost and no other can be had: nothing more can be drawn. */
     readonly onGpuGone : () => void;
+    /** The renderer's look (its background, shadows and shake); the engine's default if not given. */
+    readonly look? : RendererLook;
     /** Makes the executor (a test's stand-in); the GPU's own if not given. */
     readonly executor? : (gpu : GpuDevice) => ShellExecutor;
 }
@@ -253,7 +256,7 @@ export class GameShell<F extends FrameCore, H extends ShellHost<I, F>, I extends
         const floors = options.floors;
         if (floors !== undefined) this.#isStreamed = floors.isStreamed(host);
         const executor = this.#executorMade();
-        this.#renderer = new Renderer<F>(this.canvas, options.sprites, executor, this.#pictures!);
+        this.#renderer = new Renderer<F>(this.canvas, options.sprites, executor, this.#pictures!, options.look);
         if (floors !== undefined) {
             // The chunks' floor pictures, painted by the source from how the host says each looks and held on the GPU only for
             // the chunks near the screen. Nothing is painted here: the curtain covers the game while what's on screen waits for them.

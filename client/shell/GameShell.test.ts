@@ -9,6 +9,10 @@ import { HeldPicture } from '../render/draw/HeldPicture';
 import type { GpuDevice } from '../render/gpu/GpuDevice';
 import type { GpuFrameCounts } from '../render/gpu/GpuExecutor';
 import type { Painter } from '../paint/Painter';
+import { DrawList } from '../render/draw/DrawList';
+import { type Colour, rgb } from '../render/draw/colour';
+import { RendererLook } from '../render/RendererLook';
+import { drawLog } from '../testing/drawLog';
 
 /** Everything that happened, in order: the shell's calls on the host and the game's hooks. */
 let calls : string[] = [];
@@ -74,7 +78,10 @@ function testExecutor() : ShellExecutor {
         pictures: { isReady: () => true, ask: () => {} } as unknown as ShellExecutor['pictures'],
         onHeldLost: null,
         onPicturesLost: null,
-        play: () => calls.push('executor.play'),
+        play: (list : DrawList) => {
+            calls.push('executor.play');
+            played = list;
+        },
         forgetPictures: () => calls.push('executor.forgetPictures'),
         hold: () => new HeldPicture(1, 1),
         holdInParts: () => { throw new Error('no floors here'); },
@@ -111,11 +118,12 @@ const game : ShellGame<FrameCore, TestInput> = {
     shown: () => calls.push('game.shown'),
 };
 
+let played : DrawList | null = null;
 let nextFrame : ((now : number) => void) | null = null;
 const listeners = new Map<string, () => void>();
 const page = { hidden: false };
 
-function shellOn(host : TestHost) {
+function shellOn(host : TestHost, look? : RendererLook) {
     const element = { width: 0, height: 0, style: {} } as unknown as HTMLCanvasElement;
     const gpu = { onGone: null } as unknown as GpuDevice;
     const shell = new GameShell<FrameCore, TestHost, TestInput>(element, gpu, {
@@ -126,6 +134,7 @@ function shellOn(host : TestHost) {
         game,
         onGpuGone: () => calls.push('onGpuGone'),
         executor: () => testExecutor(),
+        look,
     });
     shell.attach(host, new InputHandler(new TestInput(), shell.signal));
     return shell;
@@ -137,6 +146,12 @@ function frameAfter(ms : number, at : { now : number }) {
     const run = nextFrame!;
     nextFrame = null;
     run(at.now);
+}
+
+function filledWith(colour : Colour) : DrawList {
+    const list = new DrawList();
+    list.fill(colour);
+    return list;
 }
 
 describe('GameShell', () => {
@@ -237,6 +252,15 @@ describe('GameShell', () => {
         listeners.get('visibilitychange')!();
         expect(shell.loop.isRunning).toBe(true);
         expect(calls).toContain('game.shown');
+    });
+
+    it('fills the world with the game\'s background, or the engine\'s if it gives no look', () => {
+        const look = new RendererLook();
+        look.background = rgb(0x000000);
+        shellOn(new TestHost(), look).repaint();
+        expect(drawLog(played!)[0]).toBe(drawLog(filledWith(rgb(0x000000)))[0]);
+        shellOn(new TestHost()).repaint();
+        expect(drawLog(played!)[0]).toBe(drawLog(filledWith(new RendererLook().background))[0]);
     });
 
     it('takes everything down once, the host first and the GPU after', () => {
