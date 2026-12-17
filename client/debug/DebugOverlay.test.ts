@@ -15,6 +15,7 @@ function recording() {
         moveTo: (x : number, y : number) => calls.push(`moveTo ${x} ${y}`),
         lineTo: (x : number, y : number) => calls.push(`lineTo ${x} ${y}`),
         strokeRect: (x : number, y : number, w : number, h : number) => calls.push(`strokeRect ${x} ${y} ${w} ${h}`),
+        fillRect: (x : number, y : number, w : number, h : number) => calls.push(`fillRect ${x} ${y} ${w} ${h} ${ctx.fillStyle} ${ctx.globalAlpha}`),
         fillText: (text : string, x : number, y : number) => calls.push(`fillText ${text} ${x} ${y}`),
         stroke: () => calls.push(`stroke ${ctx.strokeStyle} ${ctx.globalAlpha}`),
         fill: () => calls.push(`fill ${ctx.fillStyle} ${ctx.globalAlpha}`),
@@ -41,7 +42,7 @@ describe('drawing debug shapes', () => {
             'strokeRect 0 0 10 20',
             'moveTo 1 1', 'lineTo 2 2', 'stroke #0000ff 1',
             'moveTo 0 0', 'arc 0 0 5 0 1.00', 'closePath', 'stroke #0000ff 1',
-            'moveTo 8 8', 'lineTo 12 12', 'moveTo 12 8', 'lineTo 8 12', 'stroke #0000ff 1',
+            'fillRect 8 8 4 4 #0000ff 1',
             'fillText seen 7 8',
         ]);
     });

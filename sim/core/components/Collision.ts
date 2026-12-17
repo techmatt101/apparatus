@@ -8,6 +8,7 @@ import { IVector } from '../../../contract/world/IVector';
 import { NO_HIT, segmentBoxEntry, segmentCircleEntry, separateBoxes, separateCircleFromBox, separateCircles } from '../../geometry/overlap';
 import { Vector } from '../../geometry/Vector';
 import { HashBounds } from '../../geometry/SpatialHash';
+import { DebugShapeList } from '../../../contract/frame/DebugShapeList';
 
 export enum CollisionLayer {
     DEFAULT = 1,
@@ -25,6 +26,11 @@ export enum CollisionShape {
 }
 
 export const COLLIDES_WITH_EVERYTHING : number = 0xffff;
+/** The debug view's colours for a body: one that touched something this step, and one that didn't. */
+export const TOUCHING_DEBUG_COLOUR : number = 0xffff00;
+export const UNTOUCHED_DEBUG_COLOUR : number = 0xff0000;
+/** How far a point body's square reaches either side of it in the debug view. */
+const POINT_DEBUG_REACH : number = 3;
 
 export class Collision extends Component implements HashBounds {
     behaviours : CollisionBehaviourList = new CollisionBehaviourList();
@@ -35,6 +41,8 @@ export class Collision extends Component implements HashBounds {
     isTrigger : boolean = false;
     /** It touched something (see CollisionSystem). */
     readonly collided : Signal0 = new Signal0();
+    /** Whether it has touched something since its entity's components last updated (for the debug view). */
+    isTouching : boolean = false;
 
     private boxShape : Box | null;
     private circleShape : Circle | null;
@@ -93,6 +101,7 @@ export class Collision extends Component implements HashBounds {
     }
 
     setAsCollided() : void {
+        this.isTouching = true;
         this.collided.emit();
     }
 
@@ -154,6 +163,27 @@ export class Collision extends Component implements HashBounds {
 
     buildBehaviours() : void {
         this.testsBehaviours = this.behaviours.hasAny;
+    }
+
+    update(dt : number) : void {
+        this.isTouching = false;
+    }
+
+    reset() : void {
+        this.isTouching = false;
+    }
+
+    /** Its shape in the debug view: yellow if it touched something this step, red if not; a point body as a small square. */
+    drawDebug(debug : DebugShapeList) : void {
+        debug.use(this.isTouching ? TOUCHING_DEBUG_COLOUR : UNTOUCHED_DEBUG_COLOUR);
+        const circle = this.circleShape, box = this.boxShape;
+        if (circle !== null) {
+            debug.circle(this.pos.x, this.pos.y, circle.radius);
+        } else if (box !== null) {
+            debug.box(box.left, box.top, box.width, box.height);
+        } else {
+            debug.box(this.pos.x - POINT_DEBUG_REACH, this.pos.y - POINT_DEBUG_REACH, POINT_DEBUG_REACH * 2, POINT_DEBUG_REACH * 2);
+        }
     }
 
     build(components : ComponentDirectory) : void {

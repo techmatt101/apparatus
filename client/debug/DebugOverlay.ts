@@ -13,7 +13,7 @@ function cssColour(colour : number) : string {
 
 /**
  * Draws a sim's debug shapes (DebugShapeList) in world units, under whatever transform `ctx` has (`DebugLayers.drawWorld`'s),
- * each in its colour and alpha, lines `lineWidth` wide: circles, boxes, lines, cones and markers stroked, dots filled,
+ * each in its colour and alpha, lines `lineWidth` wide: circles, boxes, lines and cones stroked, dots and markers filled,
  * labels written.
  */
 export function drawDebugShapes(ctx : CanvasRenderingContext2D, shapes : DebugShapeList, lineWidth = 1) {
@@ -53,11 +53,7 @@ export function drawDebugShapes(ctx : CanvasRenderingContext2D, shapes : DebugSh
                 ctx.stroke();
                 break;
             case DebugShapeKind.MARKER:
-                ctx.moveTo(a - c / 2, b - c / 2);
-                ctx.lineTo(a + c / 2, b + c / 2);
-                ctx.moveTo(a + c / 2, b - c / 2);
-                ctx.lineTo(a - c / 2, b + c / 2);
-                ctx.stroke();
+                ctx.fillRect(a - c / 2, b - c / 2, c, c);
                 break;
             case DebugShapeKind.LABEL:
                 ctx.fillText(shapes.labels[c], a, b);

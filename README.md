@@ -147,8 +147,10 @@ its own. Cake Adventure (`shauni/src/cake`) is the full example; the paths below
   own enum) sits beside the frozen `type` string.
 - **Debug shapes.** `Component.drawDebug(debug)` and `Entity.drawDebug(debug)` fill a `DebugShapeList`
   (`contract/frame/DebugShapeList.ts`: circles, dots, boxes, lines, cones, markers and labels in world units, each in a
-  colour and alpha) when the game's debug view is on; the client draws it with `drawDebugShapes(ctx, shapes)`
-  (`client/debug/DebugOverlay.ts`) from its `DebugLayers.drawWorld`.
+  colour and alpha; markers are filled squares) when the game's debug view is on; the client draws it with
+  `drawDebugShapes(ctx, shapes)` (`client/debug/DebugOverlay.ts`) from its `DebugLayers.drawWorld`. A `Collision` draws
+  its shape, yellow if it touched something this step (`isTouching`) and red if not; an `AI` draws what its mind's
+  `IAI.drawDebug` draws.
 - **Nothing allocated each step.** A signal's `emit` allocates nothing (it copies its listeners only when one starts
   or stops listening as it hears). The tile map's `chunksNear`, `openFloorNearInto` and `randomOpenFloorNearInto`
   write into lists and vectors kept by the map or the caller; `openFloorNear` and `randomOpenFloorNear` still hand back

@@ -10,7 +10,7 @@ export enum DebugShapeKind {
     LINE,
     /** A wedge from (`a`, `b`), radius `c`, between the angles `d` and `e` (radians, clockwise from +x). */
     CONE,
-    /** A cross at (`a`, `b`), `c` across. */
+    /** A filled square centred on (`a`, `b`), `c` across. */
     MARKER,
     /** Words at (`a`, `b`): `labels[c]`. */
     LABEL,

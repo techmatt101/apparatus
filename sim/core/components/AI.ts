@@ -1,6 +1,7 @@
 import { IAI } from '../ai/IAI';
 import { Component } from './Component';
 import { ComponentDirectory } from './ComponentDirectory';
+import { DebugShapeList } from '../../../contract/frame/DebugShapeList';
 
 export class AI extends Component {
 
@@ -21,6 +22,11 @@ export class AI extends Component {
 
     reset() : void {
         this.ai.reset();
+    }
+
+    /** What its mind shows in the debug view (`IAI.drawDebug`). */
+    drawDebug(debug : DebugShapeList) : void {
+        this.ai.drawDebug(debug);
     }
 
     build(components : ComponentDirectory) : void {
