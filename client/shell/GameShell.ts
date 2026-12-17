@@ -12,7 +12,7 @@ import { BetweenFrames } from './BetweenFrames';
 import { Renderer } from '../render/Renderer';
 import type { RendererLook } from '../render/RendererLook';
 import { Canvas } from '../render/Canvas';
-import type { TextureLookup } from '../render/Texture';
+import type { Texture, TextureLookup } from '../render/Texture';
 import type { DrawExecutor } from '../render/draw/DrawExecutor';
 import type { HeldInParts, HeldPicture, HeldSource } from '../render/draw/HeldPicture';
 import { GpuDevice, type NoGpu, noGpuReason } from '../render/gpu/GpuDevice';
@@ -164,6 +164,12 @@ export interface GameShellOptions<F, H, I, L> {
     readonly look? : RendererLook;
     /** Makes the executor (a test's stand-in); the GPU's own if not given. */
     readonly executor? : (gpu : GpuDevice) => ShellExecutor;
+    /**
+     * Play waits for its pictures: every sprite the host says ahead as it's attached (its first `spritesAhead`) is asked for
+     * then, and until they've all come the loop's frames do nothing (no step, no paint). `picturesIn` resolves once they
+     * have. Not given, play starts with whatever has come, the rest drawn as it comes.
+     */
+    readonly waitsForPictures? : boolean;
 }
 
 /** Hears nothing: the effects played back to it are dropped. */
@@ -207,6 +213,8 @@ export class GameShell<F extends FrameCore, H extends ShellHost<I, F>, I extends
     #artRepaint : ReturnType<typeof setTimeout> | null = null;
     readonly #between = new BetweenFrames((msLeft) => this.#workBetween(msLeft));
     readonly #effects : EffectListener;
+    #picturesIn : Promise<void> = Promise.resolve();
+    #isWaitingForPictures = false;
 
     /**
      * The GPU for the canvas, the canvas fitted to the screen and the art's resolution set, or null (with why, in the
@@ -280,7 +288,26 @@ export class GameShell<F extends FrameCore, H extends ShellHost<I, F>, I extends
             this.#bitmaps?.repaintAll(true);
             this.#curtain?.fall();
         };
+        if (options.waitsForPictures === true) this.#waitForPictures(host.spritesAhead());
         this.#listenToPage();
+    }
+
+    /** Holds play until every one of these sprites' pictures has come. */
+    #waitForPictures(sprites : readonly number[]) {
+        const textures : Texture[] = [];
+        for (let i = 0; i < sprites.length; i++) {
+            const texture = this.#options.sprites.texture(sprites[i]);
+            if (texture !== null) textures.push(texture);
+        }
+        this.#isWaitingForPictures = true;
+        this.#picturesIn = this.#pictures!.whenReady(textures).then(() => {
+            this.#isWaitingForPictures = false;
+        });
+    }
+
+    /** Resolves once play may start: at once, or with `waitsForPictures`, once every picture said ahead as attached has come. */
+    get picturesIn() : Promise<void> {
+        return this.#picturesIn;
     }
 
     /** What plays the frame, and the supply of every picture it draws (asked of the painter at the sprites' resolution now). */
@@ -369,6 +396,7 @@ export class GameShell<F extends FrameCore, H extends ShellHost<I, F>, I extends
     }
 
     #update(dt : number) {
+        if (this.#isWaitingForPictures) return;
         const host = this.#host;
         const game = this.#options.game;
         const input = this.#input.frame;

@@ -13,6 +13,10 @@ import { DrawList } from '../render/draw/DrawList';
 import { type Colour, rgb } from '../render/draw/colour';
 import { RendererLook } from '../render/RendererLook';
 import { drawLog } from '../testing/drawLog';
+import type { PaintAnswered } from '../paint/Painter';
+import { recordPicture } from '../paint/pictureRecords';
+import { withRequest } from '../paint/requestContext';
+import { Texture } from '../render/Texture';
 
 /** Everything that happened, in order: the shell's calls on the host and the game's hooks. */
 let calls : string[] = [];
@@ -123,12 +127,41 @@ let nextFrame : ((now : number) => void) | null = null;
 const listeners = new Map<string, () => void>();
 const page = { hidden: false };
 
-function shellOn(host : TestHost, look? : RendererLook) {
+/** A painter that keeps each ask for the test to answer. */
+class AnsweringPainter {
+    readonly asks : { id : number; answered : PaintAnswered }[] = [];
+
+    ask(_request : unknown, _priority : number, answered : PaintAnswered) : number {
+        this.asks.push({ id: this.asks.length, answered });
+        return this.asks.length - 1;
+    }
+
+    setResolution() {}
+
+    answer(at : number, key : string) {
+        const ask = this.asks[at];
+        ask.answered({ id: ask.id, sheet: { width: 1, height: 1, close: () => {} } as unknown as ImageBitmap, planes: null, width: 1, height: 1,
+            pictures: [{ key, width: 1, height: 1, liftY: 0, x: 0, y: 0, pixelWidth: 1, pixelHeight: 1, base: { centreX: 0, lift: 0, halfWidth: 0 }, measures: [], isTransient: false, hasPlane: false }],
+            ms: 1, isStored: false, error: null });
+    }
+}
+
+/** Sprite 4's picture, described and recorded under its key. */
+function describedSprite(key : string) : Texture {
+    const texture = Texture.described(1, 1, 0, () => {
+        throw new Error('never painted here');
+    });
+    withRequest({ art: 'test-sprite', args: [key] }, () => recordPicture(key, texture));
+    return texture;
+}
+
+function shellOn(host : TestHost, look? : RendererLook, pictures? : { painter : AnsweringPainter; sprite : Texture }) {
     const element = { width: 0, height: 0, style: {} } as unknown as HTMLCanvasElement;
     const gpu = { onGone: null } as unknown as GpuDevice;
     const shell = new GameShell<FrameCore, TestHost, TestInput>(element, gpu, {
-        sprites: { texture: () => null, requestFor: () => null },
-        painter: () => painter,
+        sprites: { texture: (sprite) => sprite === 4 ? pictures?.sprite ?? null : null, requestFor: () => null },
+        painter: () => pictures?.painter as unknown as Painter ?? painter,
+        waitsForPictures: pictures !== undefined,
         grey: {} as never,
         view,
         game,
@@ -270,5 +303,38 @@ describe('GameShell', () => {
         shell.dispose();
         expect(calls).toEqual(['host.dispose', 'executor.destroy']);
         expect(shell.signal.aborted).toBe(true);
+    });
+
+    it('waiting for its pictures, neither steps nor paints until every sprite said ahead has come', async () => {
+        const host = new TestHost();
+        host.spritesAhead = () => [4, 9];
+        const answering = new AnsweringPainter();
+        const shell = shellOn(host, undefined, { painter: answering, sprite: describedSprite('test-waited-for') });
+        let isIn = false;
+        void shell.picturesIn.then(() => {
+            isIn = true;
+        });
+        const at = { now: performance.now() };
+        shell.loop.start();
+        calls = [];
+        frameAfter(50, at);
+        expect(calls).toEqual([]);
+        expect(answering.asks).toHaveLength(1);
+        answering.answer(0, 'test-waited-for');
+        await shell.picturesIn;
+        expect(isIn).toBe(true);
+        frameAfter(50, at);
+        expect(calls).toContain('executor.play');
+        expect(calls.some((call) => call.startsWith('host.step'))).toBe(true);
+    });
+
+    it('plays at once when it doesn\'t wait for its pictures', async () => {
+        const shell = shellOn(new TestHost());
+        await shell.picturesIn;
+        const at = { now: performance.now() };
+        shell.loop.start();
+        calls = [];
+        frameAfter(50, at);
+        expect(calls).toContain('executor.play');
     });
 });

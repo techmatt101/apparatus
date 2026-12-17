@@ -143,6 +143,8 @@ export class PictureSupply implements PictureGate {
     readonly #unaskable = new Set<string>();
     /** Moves on with each new resolution: an answer to an ask from before is dropped. */
     #generation = 0;
+    /** Those waiting for every one of some pictures (`whenReady`), looked at again as each answer comes. */
+    readonly #waiters : PicturesWaiter[] = [];
 
     /** `painter` gives whoever paints now (the paint worker, made again if it stopped); `taker` copies sheets to the GPU. */
     constructor(painter : () => Painter, taker : SheetTaker, options : PictureSupplyOptions = {}) {
@@ -185,6 +187,33 @@ export class PictureSupply implements PictureGate {
         return key === null ? null : this.#came.get(key)?.base ?? null;
     }
 
+    /**
+     * Resolves once every one of `textures` is ready, each asked for as if drawn (at once if they all are already). A
+     * picture that can't come (no request, or one that failed every try, both warned of) is waited for no longer.
+     */
+    whenReady(textures : readonly Texture[]) : Promise<void> {
+        const waiter = new PicturesWaiter(textures);
+        if (this.#isSettled(waiter)) return Promise.resolve();
+        this.#waiters.push(waiter);
+        return waiter.settled;
+    }
+
+    /** Whether everything a waiter waits for is ready or can't come. */
+    #isSettled(waiter : PicturesWaiter) : boolean {
+        const textures = waiter.textures;
+        let isSettled = true;
+        for (let i = 0; i < textures.length; i++) {
+            const texture = textures[i];
+            if (this.isReady(texture)) continue;
+            const key = texture.key;
+            if (key === null || this.#unaskable.has(key)) continue;
+            const request = requestOf(texture);
+            if (request !== null && (this.#failures.get(requestText(this.#widen(request))) ?? 0) >= MOST_TRIES) continue;
+            isSettled = false;
+        }
+        return isSettled;
+    }
+
     /** Asks for a request ahead of need (the furniture of chunks coming up), widened as a picture's own would be. */
     ask(request : PictureRequest, priority = AHEAD_PRIORITY) {
         this.#ask(this.#widen(request), priority);
@@ -210,6 +239,8 @@ export class PictureSupply implements PictureGate {
         this.#inFlight.clear();
         this.#came.clear();
         this.#failures.clear();
+        // Whoever waits has what they wait for asked for afresh.
+        this.#settleWaiters();
     }
 
     #want(texture : Texture, key : string) {
@@ -255,6 +286,7 @@ export class PictureSupply implements PictureGate {
             const failures = (this.#failures.get(text) ?? 0) + 1;
             this.#failures.set(text, failures);
             if (failures >= MOST_TRIES) console.warn(`A picture request failed ${failures} times, so its pictures aren't drawn: ${text}: ${answer.error}`);
+            this.#settleWaiters();
             return;
         }
         const pictures = answer.pictures;
@@ -277,5 +309,29 @@ export class PictureSupply implements PictureGate {
             this.#unaskable.add(wanting[i]);
             console.warn(`The picture '${wanting[i]}' didn't come with its request (${text}), so it isn't drawn`);
         }
+        this.#settleWaiters();
+    }
+
+    /** Lets go of every waiter whose pictures have all come (or can't). */
+    #settleWaiters() {
+        const waiters = this.#waiters;
+        for (let i = waiters.length - 1; i >= 0; i--) {
+            if (!this.#isSettled(waiters[i])) continue;
+            const waiter = waiters[i];
+            waiters.splice(i, 1);
+            waiter.settle();
+        }
+    }
+}
+
+/** Some pictures waited for together, and the promise that resolves once they've all come. */
+class PicturesWaiter {
+    readonly settled : Promise<void>;
+    settle : () => void = () => {};
+
+    constructor(readonly textures : readonly Texture[]) {
+        this.settled = new Promise((resolve) => {
+            this.settle = resolve;
+        });
     }
 }

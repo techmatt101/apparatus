@@ -200,8 +200,8 @@ its own. Cake Adventure (`shauni/src/cake`) is the full example; the paths below
     the version moves on, so a view over a wasm module's memory works however the memory grows, and so does the array the
     rules write when they run as TypeScript.
   - *Waiting for pictures.* `executor.pictures` reads back the `PictureGate` the shell gave it (the paint worker's
-    supply): a game that must not play a frame before its pictures are in asks `pictures.isReady(texture)` of each, which
-    asks the worker for any not yet come.
+    supply); `PictureSupply.whenReady(textures)` resolves once all of them have come (or can't), and the shell's
+    `waitsForPictures` option holds play on it.
 - **The shell** runs the page: see "Writing a game on the shell".
 - **Dev pages** are thin files too, each loading the prelude and the engine through one module graph and calling
   `runDrawGallery`, `runPainterGallery` (the game's poses, `client/poses/Pose.ts`) or `runPaintCheck`
@@ -258,6 +258,9 @@ The options say what is the game's:
   floors can't be painted, and the element the curtain goes under (null: no curtain).
 - `look` (optional): the renderer's look (`RendererLook`: the background the world is filled with, the shadows, the
   shake); the engine's default if not given.
+- `waitsForPictures` (optional): play waits for every sprite the host says ahead as it's attached (its first
+  `spritesAhead`): the loop's frames do nothing until they've all come, and `shell.picturesIn` resolves then. For a game
+  with no curtain that must not show a frame with a picture missing.
 - `hitches` (optional): the meter each frame is timed into. The shell sets its `memory` line; a game adds its own
   lines (`gpuLine`, `workerLine`) and counts (`chunksMade`, from `stepped`).
 

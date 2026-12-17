@@ -83,6 +83,25 @@ function supplied() {
 }
 
 describe('the picture supply', () => {
+    it('resolves a wait for some pictures once they have all come, or once one can no longer come', async () => {
+        const { painter, supply } = supplied();
+        const chair = described('test-chair', { art: 'test-prop', args: [30] });
+        const table = described('test-table', { art: 'test-prop', args: [31] });
+        let isIn = false;
+        void supply.whenReady([chair, table]).then(() => {
+            isIn = true;
+        });
+        expect(painter.asks).toHaveLength(2);
+        painter.answer(0, ['test-chair']);
+        await Promise.resolve();
+        expect(isIn).toBe(false);
+        painter.fail(1);
+        painter.fail(2);
+        await Promise.resolve();
+        expect(isIn).toBe(true);
+        await supply.whenReady([chair]);
+    });
+
     it('asks for a picture once while it is in flight, and has it ready once its sheet comes', () => {
         const { painter, taker, supply } = supplied();
         const vase = described('test-vase', { art: 'test-prop', args: [1] });
