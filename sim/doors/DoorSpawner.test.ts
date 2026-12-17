@@ -106,9 +106,11 @@ describe('DoorSpawner', () => {
         const options = new DoorSpawnerOptions();
         options.togglesWhenUsed = true;
         options.pushesCloserOut = true;
+        options.snaps = true;
         new DoorSpawner(level, [], PLAIN_DOORS, options);
         chunks.load(chunkWithDoor(0));
         const door = activeDoors(level.getEntities())[0];
+        expect(door.components.door!.snaps).toBe(true);
         const user = new Body('Test', new Point(door.pos.x, door.pos.y + 4, 0), new Box(20, 20));
         door.components.interactable!.used.emit(user);
         expect(door.components.door!.isOpen).toBe(true);
@@ -121,6 +123,7 @@ describe('DoorSpawner', () => {
         new DoorSpawner(plain.level);
         plainChunks.load(chunkWithDoor(0));
         const plainDoor = activeDoors(plain.level.getEntities())[0];
+        expect(plainDoor.components.door!.snaps).toBe(false);
         plainDoor.components.interactable!.used.emit(user);
         plainDoor.components.interactable!.used.emit(user);
         expect(plainDoor.components.door!.isOpen).toBe(true);

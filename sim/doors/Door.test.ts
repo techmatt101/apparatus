@@ -58,4 +58,27 @@ describe('Door', () => {
         door.close(clear);
         expect(clear.pos.x).toBe(300);
     });
+
+    it('swings to its new frame over a few steps, or shows it at once when it snaps', () => {
+        const SHUT = 7, OPEN = 8;
+        const swings = new Door(new Material(), { setTile: () => {} });
+        const snaps = new Door(new Material(), { setTile: () => {} });
+        snaps.snaps = true;
+        const material = new Material();
+        const snapping = new Door(material, { setTile: () => {} });
+        snapping.snaps = true;
+        snapping.fit([{ x: 0, y: 0 }], [SHUT, OPEN], false);
+        swings.fit([{ x: 0, y: 0 }], [SHUT, OPEN], false);
+        snaps.fit([{ x: 0, y: 0 }], [SHUT, OPEN], false);
+        snapping.open();
+        expect(material.sprite).toBe(OPEN);
+        snapping.update(1);
+        expect(material.sprite).toBe(OPEN);
+        snapping.close();
+        expect(material.sprite).toBe(SHUT);
+        swings.open();
+        expect(swings.swing).toBe(0);
+        swings.update(1);
+        expect(swings.swing).toBeGreaterThan(0);
+    });
 });

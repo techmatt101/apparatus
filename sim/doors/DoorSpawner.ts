@@ -15,6 +15,8 @@ export class DoorSpawnerOptions {
     togglesWhenUsed : boolean = false;
     /** Shutting a door puts whoever shuts it just clear of the doorway first (Door.pushesOutOf). */
     pushesCloserOut : boolean = false;
+    /** Its doors show their open or shut frame at once, with no swing (Door.snaps). */
+    snaps : boolean = false;
 }
 
 /** Hangs a door in every doorway of the chunks loaded, from a pool, styled as the game says (see DoorStyle). */
@@ -192,6 +194,7 @@ class DoorMaker<D extends ChunkData> extends PoolFactory<Entity> {
         const control = door.components.door!;
         const options = this.spawner.options;
         control.togglesWhenUsed = options.togglesWhenUsed;
+        control.snaps = options.snaps;
         if (options.pushesCloserOut) control.pushesOutOf(door.geometry);
         control.toggled.on(new DoorSwung<D>(this.spawner, door));
         control.rattled.on(new DoorSays(this.spawner.rattled, door));

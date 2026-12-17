@@ -66,6 +66,8 @@ export class Door extends Component {
     isHidden : boolean = false;
     /** Whether someone using it (its Interactable) shuts it again when it's open, as `toggle` does, rather than only opening it. */
     togglesWhenUsed : boolean = false;
+    /** Shows its open or shut frame the moment it opens or shuts, with no swing between, for a game whose doors never swung. */
+    snaps : boolean = false;
 
     private material : Material;
     private tileMap : TileWriter;
@@ -134,8 +136,7 @@ export class Door extends Component {
             return;
         }
         this.setOpen(true);
-        this.swingTime = 0;
-        this.isShutting = false;
+        this.startSwing(false);
         this.toggled.emit();
     }
 
@@ -148,8 +149,7 @@ export class Door extends Component {
         const doorway = this.doorway;
         if (closer !== null && doorway !== null) moveOutOf(doorway, closer);
         this.setOpen(false);
-        this.swingTime = 0;
-        this.isShutting = true;
+        this.startSwing(true);
         this.toggled.emit();
     }
 
@@ -189,6 +189,17 @@ export class Door extends Component {
         for (let i = 0; i < tiles.length; i++) {
             this.tileMap.setTile(tiles[i].x, tiles[i].y, tileType);
         }
+    }
+
+    private startSwing(isShutting : boolean) : void {
+        this.isShutting = isShutting;
+        if (!this.snaps) {
+            this.swingTime = 0;
+            return;
+        }
+        this.swingTime = DOOR_SWING_TIME;
+        this.swing = isShutting ? 0 : 1;
+        this.showSwing();
     }
 
     private showSwing() : void {

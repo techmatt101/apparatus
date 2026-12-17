@@ -166,7 +166,8 @@ its own. Cake Adventure (`shauni/src/cake`) is the full example; the paths below
 - **Options on kernel pieces.** `Movement.normalises`: any push is full speed (half a stick moves as fast as a whole
   one) and `direction` is left as set. `Door.pushesOutOf(doorway)`: shutting a door (`close(closer)`, `toggle(user)`)
   puts whoever shuts it just clear of the doorway first. A `DoorSpawnerOptions` has every door of a spawner
-  toggle when used (`togglesWhenUsed`) and push its closer out (`pushesCloserOut`).
+  toggle when used (`togglesWhenUsed`), push its closer out (`pushesCloserOut`) and snap open and shut with no
+  swing (`snaps`, Door.snaps).
   `Camera.followsOncePerUpdate`: the view eases one whole 60 Hz step each update, whatever `dt` is.
   `new DrawOrderSystem(true)`: kept in layer order as entities are added (first added first within a layer) and never
   sorted again. `Vector.distanceTo` measures by `Math.hypot`, as games that ported from it expect to the last place.
