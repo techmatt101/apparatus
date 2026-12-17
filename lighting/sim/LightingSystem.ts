@@ -3,12 +3,10 @@ import { ISystem } from '../../sim/core/systems/ISystem';
 import { SlotsOf } from '../../sim/core/components/GameSlots';
 import { Camera } from '../../sim/view/Camera';
 import { DebugShapeList } from '../../contract/frame/DebugShapeList';
+import { MOST_LIGHTS } from '../contract/lightLayout';
 import { Light } from './Light';
 import { LightReceiver } from './LightField';
 import { LightSlots } from './LightSlots';
-
-/** The most lights lit in a step: those past it, in the order their entities were added, are left out. */
-export const MOST_LIGHTS : i32 = 96;
 
 /**
  * Gathers each step the lights that shine (their entity and the light on, brighter than nothing) and reach the camera's

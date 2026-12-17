@@ -28,3 +28,9 @@ export const VERTEX_FLOATS : i32 = 2;
 
 /** Floats a remembered chunk's quad takes: its top left in the world. */
 export const MEMORY_FLOATS : i32 = 2;
+
+/** The most lights a frame holds: a light past it is left out. */
+export const MOST_LIGHTS : i32 = 96;
+
+/** The most remembered chunks a frame holds. */
+export const MOST_REMEMBERED : i32 = 192;
