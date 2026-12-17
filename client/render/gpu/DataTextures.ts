@@ -1,5 +1,5 @@
 import { TextureUse } from './gpuFlags';
-import type { DataPicture } from '../draw/DataPicture';
+import { DataFormat, type DataPicture } from '../draw/DataPicture';
 
 /*
  * The data pictures on the GPU (masks a sprite is greyed by, or pictures drawn as sprites): each a small
@@ -8,7 +8,6 @@ import type { DataPicture } from '../draw/DataPicture';
  * first time it's drawn as a picture, the one that binds it as one. Kept until `release`d (or `reset`).
  */
 
-const BYTES_PER_PIXEL = 4;
 
 /** A data picture's texture, the bind group binding it as a mask, and which version of its pixels it holds. */
 export class DataTexture {
@@ -16,10 +15,10 @@ export class DataTexture {
     /** The bind group binding it as a picture, once it's been drawn as one. */
     asPicture : GPUBindGroup | null = null;
 
-    constructor(readonly texture : GPUTexture, readonly group : GPUBindGroup, readonly width : number, readonly height : number) {}
+    constructor(readonly texture : GPUTexture, readonly group : GPUBindGroup, readonly width : number, readonly height : number, readonly bytesPerPixel : number) {}
 
     get bytes() : number {
-        return this.width * this.height * BYTES_PER_PIXEL;
+        return this.width * this.height * this.bytesPerPixel;
     }
 }
 
@@ -68,18 +67,19 @@ export class DataTextures {
         if (data === undefined) {
             const texture = this.#device.createTexture({
                 size: { width: picture.width, height: picture.height },
-                format: 'rgba8unorm',
+                format: picture.format === DataFormat.R8 ? 'r8unorm' : 'rgba8unorm',
                 usage: TextureUse.TEXTURE_BINDING | TextureUse.COPY_DST,
             });
             const group = this.#device.createBindGroup({ layout: this.#layout, entries: [{ binding: 0, resource: texture.createView() }] });
-            data = new DataTexture(texture, group, picture.width, picture.height);
+            data = new DataTexture(texture, group, picture.width, picture.height, picture.bytesPerPixel);
             this.#entries.set(picture, data);
             this.#live.add(data);
         }
-        if (data.version !== picture.version) {
-            data.version = picture.version;
+        const version = picture.version;
+        if (data.version !== version) {
+            data.version = version;
             // A queue's writeTexture has no row alignment to keep, unlike a copy from a buffer.
-            this.#device.queue.writeTexture({ texture: data.texture }, picture.pixels, { bytesPerRow: picture.width * BYTES_PER_PIXEL },
+            this.#device.queue.writeTexture({ texture: data.texture }, picture.readPixels() as AllowSharedBufferSource, { bytesPerRow: picture.width * picture.bytesPerPixel },
                 { width: picture.width, height: picture.height });
             this.#uploaded += data.bytes;
         }

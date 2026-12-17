@@ -173,6 +173,10 @@ its own. Cake Adventure (`shauni/src/cake`) is the full example; the paths below
     Group 1 binds it beside the picture (binding 1); a picture with none binds a flat normal, and its instance says so
     (`InstanceAt.C2` + 3 is 1 only for a picture with a plane). Planes come with textures made on the page; the paint
     worker's sheets carry none (a 2D canvas keeps premultiplied pixels, which would change a plane where it's see-through).
+  - *Data pictures* (`client/render/draw/DataPicture.ts`) may be one byte a pixel (`{ format: DataFormat.R8 }`, an `r8unorm`
+    texture: a mask) and may keep their pixels elsewhere (`{ pixels: () => view, version: () => n }`): read afresh each time
+    the version moves on, so a view over a wasm module's memory works however the memory grows, and so does the array the
+    rules write when they run as TypeScript.
 - **The shell** runs the page: see "Writing a game on the shell".
 - **Dev pages** are thin files too, each loading the prelude and the engine through one module graph and calling
   `runDrawGallery`, `runPainterGallery` (the game's poses, `client/poses/Pose.ts`) or `runPaintCheck`
