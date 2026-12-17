@@ -149,6 +149,10 @@ its own. Cake Adventure (`shauni/src/cake`) is the full example; the paths below
   (`contract/frame/DebugShapeList.ts`: circles, dots, boxes, lines, cones, markers and labels in world units, each in a
   colour and alpha) when the game's debug view is on; the client draws it with `drawDebugShapes(ctx, shapes)`
   (`client/debug/DebugOverlay.ts`) from its `DebugLayers.drawWorld`.
+- **Nothing allocated each step.** A signal's `emit` allocates nothing (it copies its listeners only when one starts
+  or stops listening as it hears). The tile map's `chunksNear`, `openFloorNearInto` and `randomOpenFloorNearInto`
+  write into lists and vectors kept by the map or the caller; `openFloorNear` and `randomOpenFloorNear` still hand back
+  new ones, for what isn't on the step's path.
 - **Workers.** The game owns each worker's entry file, a thin file that loads the prelude first, then what it needs,
   then calls the engine: its chunk worker is `runMakerWorker(instantiate)` (`runtime/makerWorker.ts`) with its own
   `virtual:<game>-wasm` (`app/wasm/makerWorker.ts`); its paint worker loads every art module, then

@@ -20,6 +20,8 @@ export class TileMap<D extends ChunkData = ChunkData> implements SolidTiles, Til
     private chunks : ChunkSource<D>;
     private cachedChunk : D | null = null;
     private edits : number = 0;
+    /** What `chunksNear` gives, filled afresh each time it's asked. */
+    private nearby : D[] = [];
 
     constructor(chunks : ChunkSource<D>) {
         this.chunks = chunks;
@@ -92,6 +94,11 @@ export class TileMap<D extends ChunkData = ChunkData> implements SolidTiles, Til
         return this.tileAt(tileX, tileY) !== TileType.FLOOR;
     }
 
+    /** Whether the tile under a world point is solid. */
+    isSolidAt(x : number, y : number) : boolean {
+        return this.isSolidTile(Math.floor(x / TILE_SIZE), Math.floor(y / TILE_SIZE));
+    }
+
     raycast(originX : number, originY : number, directionX : number, directionY : number, maxDistance : number) : number {
         return castRay(this, originX, originY, directionX, directionY, maxDistance);
     }
@@ -147,6 +154,62 @@ export class TileMap<D extends ChunkData = ChunkData> implements SolidTiles, Til
             }
         }
         return chosen;
+    }
+
+    /**
+     * The loaded chunks that might hold something within `radius` of (x, y), row by row: one list kept by the map and
+     * filled afresh on each call, so it allocates nothing once grown. Read it before asking again.
+     */
+    chunksNear(x : number, y : number, radius : number) : readonly D[] {
+        const nearby = this.nearby;
+        nearby.length = 0;
+        const lastCy = chunkIndexOf(y + radius), lastCx = chunkIndexOf(x + radius);
+        for (let cy = chunkIndexOf(y - radius); cy <= lastCy; cy++) {
+            for (let cx = chunkIndexOf(x - radius); cx <= lastCx; cx++) {
+                const chunk = this.chunks.chunkAt(cx, cy);
+                if (chunk !== null) nearby.push(chunk);
+            }
+        }
+        return nearby;
+    }
+
+    /**
+     * The open floor spots within `radius` of a point, as `openFloorNear` finds them, written into the first of `out`
+     * (grown with new Vectors only when it's too short): returns how many. Nothing allocated once `out` is long enough.
+     */
+    openFloorNearInto(point : IVector, radius : number, out : Vector[]) : i32 {
+        let found : i32 = 0;
+        const nearby = this.chunksNear(point.x, point.y, radius);
+        for (let c = 0; c < nearby.length; c++) {
+            const openFloor = nearby[c].openFloor;
+            for (let i = 0; i < openFloor.length; i += 2) {
+                const x = openFloor[i], y = openFloor[i + 1];
+                if (!isWithin(x, y, point, radius)) continue;
+                if (found === out.length) out.push(new Vector(0, 0));
+                out[found++].set(x, y);
+            }
+        }
+        return found;
+    }
+
+    /**
+     * `randomOpenFloorNear` with the same draws, the spot written into `out`: returns whether there was one (`out`
+     * left as it was if not). Allocates nothing.
+     */
+    randomOpenFloorNearInto(point : IVector, radius : number, random : Random, out : Vector, wanted : FloorSpots | null = null) : boolean {
+        let seen : number = 0;
+        const nearby = this.chunksNear(point.x, point.y, radius);
+        for (let c = 0; c < nearby.length; c++) {
+            const openFloor = nearby[c].openFloor;
+            for (let i = 0; i < openFloor.length; i += 2) {
+                const x = openFloor[i], y = openFloor[i + 1];
+                if (!isWithin(x, y, point, radius)) continue;
+                if (wanted !== null && !wanted.isWanted(x, y)) continue;
+                seen++;
+                if (random.next() * seen < 1) out.set(x, y);
+            }
+        }
+        return seen > 0;
     }
 
     /** The loaded chunk a tile is in, if it's loaded. */

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CHUNK_SIZE, CHUNK_TILES, TILE_SIZE } from '../../contract/world/constants';
 import { createRandom } from '../../contract/math/random';
 import { TileMap } from './TileMap';
+import { Vector } from '../geometry/Vector';
 import { TileType } from '../../contract/world/TileType';
 import { chunksFromRows } from '../../mapgen/sim/testing/chunkFixtures';
 
@@ -75,5 +76,33 @@ describe('TileMap', () => {
             expect(Math.hypot(x, y)).toBeLessThanOrEqual(400);
         });
         expect(count).toBeGreaterThan(0);
+    });
+
+    it('finds the same open floor and the same random spot into what the caller holds, reusing it', () => {
+        const tileMap = new TileMap(chunksFromRows(bigRoom));
+        const centre = { x: CHUNK_SIZE / 2, y: CHUNK_SIZE / 2 };
+        const out : Vector[] = [];
+        const count = tileMap.openFloorNearInto(centre, 300, out);
+        const nearby = tileMap.openFloorNear(centre, 300);
+        expect(count).toBe(nearby.length);
+        for (let i = 0; i < count; i++) expect(out[i].equal(nearby[i])).toBe(true);
+        const first = out[0];
+        expect(tileMap.openFloorNearInto(centre, 100, out)).toBeLessThan(count);
+        expect(out[0]).toBe(first);
+
+        const spot = new Vector(-1, -1);
+        expect(tileMap.randomOpenFloorNearInto(centre, 300, createRandom(7), spot)).toBe(true);
+        expect(spot.equal(tileMap.randomOpenFloorNear(centre, 300, createRandom(7))!)).toBe(true);
+        expect(tileMap.randomOpenFloorNearInto({ x: 1e7, y: 1e7 }, 10, createRandom(1), spot)).toBe(false);
+    });
+
+    it('lists the loaded chunks near a point in one list it keeps, and says whether a world point is solid', () => {
+        const tileMap = new TileMap(chunksFromRows(rows));
+        const near = tileMap.chunksNear(10, 10, 5);
+        expect(near.length).toBe(1);
+        expect(tileMap.chunksNear(1e7, 1e7, 5)).toBe(near);
+        expect(near.length).toBe(0);
+        expect(tileMap.isSolidAt(centreOf(1, 1).x, centreOf(1, 1).y)).toBe(false);
+        expect(tileMap.isSolidAt(centreOf(0, 0).x, centreOf(0, 0).y)).toBe(true);
     });
 });

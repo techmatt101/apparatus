@@ -9,21 +9,32 @@ export abstract class Listener<T> {
  */
 export class Signal<T> {
     private listeners : Listener<T>[] = [];
+    /** How many emits are going through `listeners` now: while any is, `on` and `off` change a copy (see emit). */
+    private emitting : i32 = 0;
 
     on(listener : Listener<T>) : void {
+        if (this.emitting > 0) this.listeners = this.listeners.slice();
         this.listeners.push(listener);
     }
 
     /** Stops a listener hearing any more (for something that listens only a while, like a favour's go). */
     off(listener : Listener<T>) : void {
         const index = this.listeners.indexOf(listener);
-        if (index !== -1) this.listeners.splice(index, 1);
+        if (index === -1) return;
+        if (this.emitting > 0) this.listeners = this.listeners.slice();
+        this.listeners.splice(index, 1);
     }
 
+    /**
+     * Tells every listener, in the order they began listening: those listening as it began, even one that stops as
+     * another hears, and none that begins as it goes. It allocates nothing unless a listener starts or stops listening
+     * as it hears (which then changes a copy).
+     */
     emit(value : T) : void {
-        // A copy, so a listener can stop listening as it hears.
-        const listeners = this.listeners.slice();
+        const listeners = this.listeners;
+        this.emitting++;
         for (let i = 0; i < listeners.length; i++) listeners[i].hear(value);
+        this.emitting--;
     }
 
     /**
@@ -45,19 +56,26 @@ export abstract class Listener0 {
 /** A signal that carries nothing. */
 export class Signal0 {
     private listeners : Listener0[] = [];
+    private emitting : i32 = 0;
 
     on(listener : Listener0) : void {
+        if (this.emitting > 0) this.listeners = this.listeners.slice();
         this.listeners.push(listener);
     }
 
     off(listener : Listener0) : void {
         const index = this.listeners.indexOf(listener);
-        if (index !== -1) this.listeners.splice(index, 1);
+        if (index === -1) return;
+        if (this.emitting > 0) this.listeners = this.listeners.slice();
+        this.listeners.splice(index, 1);
     }
 
+    /** As Signal's `emit`. */
     emit() : void {
-        const listeners = this.listeners.slice();
+        const listeners = this.listeners;
+        this.emitting++;
         for (let i = 0; i < listeners.length; i++) listeners[i].hear();
+        this.emitting--;
     }
 
     /** For tests, as Signal's `onClosure`. */
