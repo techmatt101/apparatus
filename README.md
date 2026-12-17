@@ -291,7 +291,10 @@ its own. Cake Adventure (`shauni/src/cake`) is the full example; the paths below
 - **The shell** runs the page: see "Writing a game on the shell".
 - **Dev pages** are thin files too, each loading the prelude and the engine through one module graph and calling
   `runDrawGallery`, `runPainterGallery` (the game's poses, `client/poses/Pose.ts`) or `runPaintCheck`
-  (`client/devPages/`; `app/drawGallery.ts`, `app/painterGallery.ts`, `app/paintCheck.ts`).
+  (`client/devPages/`; `app/drawGallery.ts`, `app/painterGallery.ts`, `app/paintCheck.ts`). A game with lighting may add
+  `runLightingTiers({ hdrCanvas, lightMapCanvas, grey })` (`lighting/client/devPages/runLightingTiers.ts`): one small
+  room and one `LightFrame` lit by `HdrLighting` on one canvas and by `LightMap` on the other, drawn by the same function
+  through `Lighting`; done when `window.lightingTiers.done`.
 - **Seeing it drawn.** `apparatus/tools/drawShots/drawShots.mjs` is run from a thin script of the game's
   (`await runDrawShots(config)`): its draw gallery and painter gallery pages (the `runDrawGallery` and
   `runPainterGallery` pages), the games it shoots on a fixed frame, how its page shows the game (an expression for when
