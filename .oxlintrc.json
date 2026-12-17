@@ -1,0 +1,35 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // Every rule is an error. The dialect's rules and the engine's layers table join as a plugin when the toolchain moves
+  // in (tools/lint); until then, the general rules a game's own config holds.
+  "plugins": ["typescript", "oxc", "unicorn"],
+  "categories": { "correctness": "error" },
+  "env": { "browser": true, "worker": true, "es2024": true },
+  "ignorePatterns": ["node_modules/**", ".baselines/**", "tools/lint/fixtures/**", "tools/asc/lib/**"],
+  "rules": {
+    "no-var": "error",
+    "prefer-const": "error",
+    "prefer-arrow-callback": "error",
+    "unicorn/no-typeof-undefined": "error",
+    "typescript/consistent-type-assertions": "error",
+    "no-unused-vars": ["error", { "args": "none", "ignoreRestSiblings": true }],
+    "eqeqeq": "error",
+    "prefer-template": "error",
+    "object-shorthand": "error",
+    "unicorn/prefer-number-properties": "error",
+    "unicorn/no-array-for-each": "error",
+    "typescript/no-this-alias": "error",
+    "no-control-regex": "error",
+    "no-unused-expressions": "error",
+    "oxc/erasing-op": "error",
+    // `x | 0` is a wrap to 32 bits, `new Array<T>(n).fill(x)` the dialect's array of n, a spread copy how a loop over a
+    // list it changes is written.
+    "unicorn/prefer-math-trunc": "off",
+    "unicorn/no-new-array": "off",
+    "unicorn/no-useless-spread": "off",
+    // Not in the dialect: `import type`, spread, and the empty class that is its identity token.
+    "typescript/consistent-type-imports": "off",
+    "unicorn/prefer-spread": "off",
+    "typescript/no-extraneous-class": "off"
+  }
+}

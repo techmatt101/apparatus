@@ -1,0 +1,5 @@
+node_modules/
+dist/
+.DS_Store
+# Each game's pre-extraction baselines (drawShots screenshots, logs): kept on this disk, never committed.
+.baselines/

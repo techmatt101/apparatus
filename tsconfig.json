@@ -1,0 +1,28 @@
+{
+  // The engine's own TypeScript program: its dialect sources (sim/, contract/, the modules' sim halves), the TypeScript
+  // that runs them (runtime/, client/) and its tools. A game reaching these files compiles them as part of its own
+  // program, so it needs the two settings marked below as well.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["vite/client", "node"],
+    "strict": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    // asc rejects `import type`, so the dialect's files import types with plain imports: a game's program that
+    // reaches them must have this off too.
+    "verbatimModuleSyntax": false,
+    // The dialect's overrides keep their base's parameters, used or not: a game's program needs this off too.
+    "noUnusedParameters": false,
+    "skipLibCheck": true,
+    "noUnusedLocals": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedSideEffectImports": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["."],
+  // asc's own library files (decorators tsc does not know) and the dialect linter's fixtures (refused on purpose).
+  "exclude": ["node_modules", "tools/asc/lib", "tools/lint/fixtures"]
+}

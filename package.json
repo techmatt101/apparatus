@@ -1,0 +1,26 @@
+{
+  "name": "apparatus",
+  "version": "0.0.0",
+  "private": true,
+  "description": "An engine for top-down 2D games: a simulation in the AssemblyScript dialect, compiled to WebAssembly, drawn with WebGPU.",
+  "type": "module",
+  "exports": {
+    "./*": "./*.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc",
+    "lint": "oxlint"
+  },
+  "peerDependencies": {
+    "assemblyscript": "0.28.20"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "assemblyscript": "0.28.20",
+    "oxlint": "^1.94.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.0"
+  }
+}
