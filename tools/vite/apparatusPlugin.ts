@@ -2,7 +2,7 @@ import { readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { Plugin, ResolvedConfig, ViteDevServer } from 'vite';
-import { buildWasm, ENGINE_LIB, ENGINE_ROOT, type Built } from '../asc/wasm.ts';
+import { type AscFlags, buildWasm, ENGINE_LIB, ENGINE_ROOT, type Built } from '../asc/wasm.ts';
 
 /** The engine's folders no game's wasm is built from. */
 const NOT_BUILT = ['node_modules', 'tools', 'client', 'runtime', 'bench'];
@@ -21,6 +21,11 @@ export interface ApparatusOptions {
     readonly label? : string;
     /** The environment variable that sets the dev server's optimisation level (0 unless set). */
     readonly optimizeVariable? : string;
+    /**
+     * The build's own flags (`buildWasm`'s): the engine's Math, asc's minimal runtime and raw bindings unless said. With
+     * `bindings: 'none'` the page is given `wasmUrl` alone, and instantiates the module with its own imports.
+     */
+    readonly asc? : AscFlags;
 }
 
 /**
@@ -32,14 +37,14 @@ export interface ApparatusOptions {
  * its real path, watched as well): the page reloads once it's ready, and a build that fails shows on the page as
  * Vite's error overlay. Not under vitest: tests build the module themselves.
  */
-export function apparatus({ entry, sources, virtualId, assetName, label = 'apparatus', optimizeVariable = 'WASM_OPTIMIZE' } : ApparatusOptions) : Plugin {
+export function apparatus({ entry, sources, virtualId, assetName, label = 'apparatus', optimizeVariable = 'WASM_OPTIMIZE', asc = {} } : ApparatusOptions) : Plugin {
     const resolvedId = `\0${virtualId}`;
     const devPath = `/@${virtualId.replace(/[^\w-]/g, '-')}/`;
     let config : ResolvedConfig;
     let latest : Promise<Built> | null = null;
     const optimize = () => config.command === 'build' ? 3 : Number(process.env[optimizeVariable] ?? 0);
     const build = () => {
-        latest = buildWasm({ root: config.root, entry, sources, optimize: optimize() });
+        latest = buildWasm({ ...asc, root: config.root, entry, sources, optimize: optimize() });
         return latest;
     };
     const current = () => latest ?? build();
@@ -65,7 +70,7 @@ export function apparatus({ entry, sources, virtualId, assetName, label = 'appar
         async load(id) {
             if (id !== resolvedId) return undefined;
             const built = await current();
-            const bindings = await readFile(built.bindings, 'utf8');
+            const bindings = built.bindings === null ? '' : await readFile(built.bindings, 'utf8');
             if (config.command === 'build') {
                 const ref = this.emitFile({ type: 'asset', name: assetName, source: await readFile(built.wasm) });
                 return `${bindings}\nexport const wasmUrl = import.meta.ROLLUP_FILE_URL_${ref};\n`;
