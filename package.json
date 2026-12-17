@@ -14,7 +14,8 @@
     "check-asc": "node tools/asc/checkAsc.ts"
   },
   "peerDependencies": {
-    "assemblyscript": "0.28.20"
+    "assemblyscript": "0.28.20",
+    "vite": "^8.3.8"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
