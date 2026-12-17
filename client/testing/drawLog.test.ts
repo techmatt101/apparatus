@@ -8,7 +8,7 @@ import { DrawTarget } from '../render/draw/DrawTarget';
 import { Effect } from '../render/draw/Effect';
 import { Space } from '../render/draw/Space';
 import { Shape } from '../render/draw/Shape';
-import { At, BackdropAt, ClipAt, FanAt, FillAt, MatrixAt, Op, RibbonAt, ShapeAt, SideAt, SpriteAt, StoodAt, StripAt, STRIDE, TargetAt } from '../render/draw/DrawRecord';
+import { At, BackdropAt, ClipAt, CustomAt, FanAt, FillAt, MatrixAt, Op, RibbonAt, ShapeAt, SideAt, SpriteAt, StoodAt, StripAt, STRIDE, TargetAt } from '../render/draw/DrawRecord';
 import { Texture, type TextureSource } from '../render/Texture';
 import { LoggingCanvas } from './canvasLog';
 import { drawLog, frameLog } from './drawLog';
@@ -343,6 +343,7 @@ const SAMPLES : readonly Sample[] = [
         points: POINTS.length,
     },
     { name: 'clip', add: (list) => list.clipTo(1.5, 2.5, 3.5, 4.5), fields: [At.OP, ...range(ClipAt.LEFT, ClipAt.HEIGHT)] },
+    { name: 'custom', add: (list) => list.custom(3, { logLine: () => 'lights 2' }), fields: [At.OP, CustomAt.KIND] },
     {
         name: 'unclip',
         add: (list) => {
@@ -368,7 +369,7 @@ describe('what the log knows of the list', () => {
             ops: members(Op), shapes: members(Shape), blends: members(Blend), effects: members(Effect), spaces: members(Space),
             at: members(At), matrixAt: members(MatrixAt), spriteAt: members(SpriteAt), stoodAt: members(StoodAt), shapeAt: members(ShapeAt), fanAt: members(FanAt),
             ribbonAt: members(RibbonAt), stripAt: members(StripAt), sideAt: members(SideAt), clipAt: members(ClipAt), fillAt: members(FillAt),
-            targetAt: members(TargetAt), backdropAt: members(BackdropAt), stride: STRIDE,
+            targetAt: members(TargetAt), backdropAt: members(BackdropAt), customAt: members(CustomAt), stride: STRIDE,
             commands: methodsOf(DrawList.prototype), options: methodsOf(Object.getPrototypeOf(new DrawList().disc(0, 0, 1, rgb(0))) as object),
         };
         expect(known).toMatchInlineSnapshot(`
@@ -414,6 +415,7 @@ describe('what the log knows of the list', () => {
               "clipTo",
               "colour",
               "count",
+              "custom",
               "disc",
               "ellipse",
               "endTarget",
@@ -425,6 +427,7 @@ describe('what the log knows of the list', () => {
               "matrices",
               "number",
               "op",
+              "payload",
               "points",
               "pop",
               "push",
@@ -445,6 +448,9 @@ describe('what the log knows of the list', () => {
               "tornHalf",
               "unclip",
               "wedge",
+            ],
+            "customAt": [
+              "KIND=6",
             ],
             "effects": [
               "GREY=0",
@@ -492,6 +498,7 @@ describe('what the log knows of the list', () => {
               "SIDE=13",
               "CLIP=14",
               "UNCLIP=15",
+              "CUSTOM=16",
             ],
             "options": [
               "alpha",
