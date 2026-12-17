@@ -23,6 +23,30 @@ describe('ChunkStreamer', () => {
         expect(streamer.chunkAt(0, 0)).not.toBeNull();
     });
 
+    it('loads as many chunks an update as it is told and announces each, the nearest first', () => {
+        const options = new ChunkStreamerOptions<ChunkData>();
+        options.loadsPerUpdate = 6;
+        const streamer = new ChunkStreamer(9, emptyChunk, options);
+        const loaded : ChunkData[] = [];
+        streamer.loaded.onClosure((chunk : ChunkData) => loaded.push(chunk));
+        streamer.update({ x: CHUNK_SIZE / 2, y: CHUNK_SIZE / 2 }, 600, 300);
+        expect(loaded).toHaveLength(6);
+        expect(streamer.loadedCount).toBe(6);
+        expect([loaded[0].cx, loaded[0].cy]).toEqual([0, 0]);
+    });
+
+    it('loads nothing more, and keeps its version, on an update at the focus it has loaded all around', () => {
+        const streamer = new ChunkStreamer(9, emptyChunk);
+        const loaded : string[] = [];
+        streamer.loaded.onClosure((chunk : ChunkData) => loaded.push(chunk.key));
+        streamer.loadAround({ x: 0, y: 0 }, 600, 300);
+        expect(streamer.loadedCount).toBe(loaded.length);
+        const versionBefore = streamer.version;
+        streamer.update({ x: 0, y: 0 }, 600, 300);
+        expect(streamer.version).toBe(versionBefore);
+        expect(loaded).toHaveLength(streamer.loadedCount);
+    });
+
     it('loads every chunk around the focus at once and announces each one', () => {
         const streamer = new ChunkStreamer(9, emptyChunk);
         const loaded : string[] = [];
