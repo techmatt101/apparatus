@@ -6,8 +6,9 @@
 /**
  * The camera (`HdrLighting`'s uniform, sixteen floats: the view's top left and zoom, the softest shadow's distance; the
  * frame's size and the blur's; the player and how soft a shadow is near and far; how many lights, how strongly normals
- * shade and how high the lights are), every light (`LIGHT_FLOATS` each, `LightFrame.ts`), the falloff picture and the smooth
- * sampler, at bindings 0 to 3 of `group`; with how far a light reaches a point and how much of its cone does.
+ * shade and how high the lights are), every light (`LIGHT_FLOATS` each, `lighting/contract/lightLayout.ts`), the falloff
+ * picture and the smooth sampler, at bindings 0 to 3 of `group`; with how far a light reaches a point and how much of its
+ * cone does.
  */
 export function lightsAt(group : number) : string {
     return `

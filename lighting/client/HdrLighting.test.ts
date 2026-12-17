@@ -9,7 +9,8 @@ import type { PlaneSource } from '../../client/render/Texture';
 import { GpuExecutor } from '../../client/render/gpu/GpuExecutor';
 import type { GreyLook } from '../../client/render/gpu/GreyLook';
 import { HdrLighting, type HdrLightingOptions } from './HdrLighting';
-import { LIGHT_FLOATS, LightAt, type LightFrame } from './LightFrame';
+import { LIGHT_FLOATS, LightAt } from '../contract/lightLayout';
+import type { LightFrame } from './LightFrame';
 
 const WIDTH = 200, HEIGHT = 100;
 const GREY : GreyLook = { weights: [0.3, 0.6, 0.1], shade: 1, backing: 0, tint: [0, 0, 0] };
