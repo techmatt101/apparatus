@@ -148,7 +148,7 @@ export async function checkAsc({ root, base, folders, hostOnly, label, args } : 
 export function engineFolders() : string[] {
     const found = ['contract', 'sim'];
     for (const name of readdirSync(ENGINE_ROOT).sort()) {
-        if (['contract', 'sim', 'dialect', 'runtime', 'client', 'tools', 'node_modules', 'bench'].includes(name) || name.startsWith('.')) continue;
+        if (['contract', 'sim', 'dialect', 'runtime', 'client', 'tools', 'node_modules'].includes(name) || name.startsWith('.')) continue;
         for (const half of ['contract', 'sim']) {
             if (existsSync(join(ENGINE_ROOT, name, half))) found.push(`${name}/${half}`);
         }
