@@ -2,6 +2,7 @@
   "name": "apparatus",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "description": "An engine for top-down 2D games: a simulation in the AssemblyScript dialect, compiled to WebAssembly, drawn with WebGPU.",
   "type": "module",
   "exports": {

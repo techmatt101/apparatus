@@ -457,3 +457,7 @@ The engine is used today as a path (`file:../apparatus`), and some of it relies 
   would need them compiled to JavaScript, or a loader.
 - `exports` maps every `apparatus/<path>` to `<path>.ts`: a game compiles the engine's sources itself (asc needs them as
   sources anyway). A published package would keep that, but should say which paths are its API.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
