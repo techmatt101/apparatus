@@ -443,10 +443,11 @@ The engine is used today as a path (`file:../apparatus`), and some of it relies 
 - **Peer dependencies**: `assemblyscript` pinned to `0.28.20` (the dialect is checked against that version, and
   `tools/asc/lib/engineMath.ts` against its library) and `vite` `^8` (the plugin). Vitest and oxlint are a game's own
   choice; the lint plugins need oxlint's JS plugins.
-- **No remote yet.** The engine has no GitHub repository. Both games' workflows check it out beside themselves
-  (`actions/checkout` with `repository: APPARATUS_REPO_PLACEHOLDER`, `path: apparatus`): the placeholder must become
-  its `owner/name`, a private repository needs a read token as a secret (the commented `token:` line), and `ref:`
-  should be pinned to the engine commit a game was checked against if `main` moves ahead of it. The workflows then run
+- **CI checks the engine out from GitHub.** The engine is at `github.com/techmatt101/apparatus` (public). Both games'
+  workflows check it out beside themselves (`actions/checkout` with `repository: techmatt101/apparatus`,
+  `path: apparatus`); if the repository is ever made private they need a read token as a secret (the commented
+  `token:` line), and `ref:` should be pinned to the engine commit a game was checked against if `main` moves ahead
+  of it. The workflows then run
   `npm ci` in the engine (its tools import assemblyscript and vite from its own `node_modules`) before the game's
   install.
 - **The tools under `tools/drawShots` and `tools/paintCheck`** are `.mjs` and exported as they are

@@ -49,4 +49,4 @@ A change here is a change to both.
    it is called and in what order.
 10. **Browsers are headless and muted.** Any browser started (the tools' `chrome.mjs` does it) is headless with
     `--mute-audio`, never a visible window. Kill every browser and dev server you started before you report.
-11. **Never push.** Commit locally on `main`; no remote, no PR, no `--no-verify`, no history rewritten.
+11. **Push only when the owner asks.** Commit locally on `main` (the remote is `github.com/techmatt101/apparatus`); no PR unless asked, no `--no-verify`, no history rewritten.
